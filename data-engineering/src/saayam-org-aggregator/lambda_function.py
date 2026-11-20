@@ -5,6 +5,7 @@ from distance import (
     STATUS_ERROR,
     add_distances,
     build_geocoder,
+    describe_beneficiary_location,
     get_cache,
     resolve_beneficiary_point,
     sort_by_distance,
@@ -35,14 +36,24 @@ def _get_geocoder():
 
 
 def add_organization_distances(organizations, request_id, beneficiary_id, sort_by=None):
-    """Attach distance fields to every organization (issue #433).
+    """Attach distance fields to every organization (issue #433)."""
+    organizations, _ = add_distances_and_location(
+        organizations, request_id, beneficiary_id, sort_by=sort_by
+    )
+    return organizations
+
+
+def add_distances_and_location(organizations, request_id, beneficiary_id, sort_by=None):
+    """Distance fields for every organization, plus the beneficiary location.
 
     Distance is measured from the beneficiary/request location only. Any
-    failure here returns the organizations with distance = null instead of
-    failing the request.
+    failure here returns the organizations with distance = null (and a
+    location with display = null) instead of failing the request.
     """
+    location = None
     try:
-        session = GeocodeSession(_get_geocoder())
+        geocoder = _get_geocoder()
+        session = GeocodeSession(geocoder)
         candidates = get_beneficiary_location_candidates(request_id, beneficiary_id)
         beneficiary_point, beneficiary_status = resolve_beneficiary_point(
             candidates, session
@@ -57,6 +68,11 @@ def add_organization_distances(organizations, request_id, beneficiary_id, sort_b
         organizations = add_distances(
             organizations, beneficiary_point, beneficiary_status, session
         )
+        location = describe_beneficiary_location(
+            beneficiary_point, beneficiary_status, candidates, geocoder
+        )
+        print("beneficiary display location:", location["display"],
+              "from", location["display_source"])
 
         cache = get_cache()
         print(
@@ -68,10 +84,20 @@ def add_organization_distances(organizations, request_id, beneficiary_id, sort_b
         print("distance calculation failed:", str(e))
         organizations = without_distance(organizations, STATUS_ERROR)
 
+    if location is None:
+        location = describe_beneficiary_location(None, STATUS_ERROR, [], None)
+
     if sort_by == "distance":
         organizations = sort_by_distance(organizations)
 
-    return organizations
+    return organizations, location
+
+
+def _wants_location(body):
+    value = body.get("include_beneficiary_location")
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes")
+    return bool(value)
 
 
 def lambda_handler(event, context):
@@ -164,7 +190,7 @@ def lambda_handler(event, context):
 
         organizations = combined_list.to_dict(orient="records")
 
-        organizations = add_organization_distances(
+        organizations, beneficiary_location_info = add_distances_and_location(
             organizations,
             request_id,
             beneficiary_id,
@@ -173,13 +199,24 @@ def lambda_handler(event, context):
 
         print("organization count:", len(organizations))
 
+        # Default: the body is the organizations list, exactly as before, so the
+        # current app keeps working. With "include_beneficiary_location": true
+        # the body is an object that also carries the beneficiary's location.
+        if _wants_location(body):
+            response_body = {
+                "beneficiary_location": beneficiary_location_info,
+                "organizations": organizations,
+            }
+        else:
+            response_body = organizations
+
         return {
             "statusCode": 200,
             "headers": {
                 "Content-Type": "application/json",
                 "Access-Control-Allow-Origin": "*",
             },
-            "body": json.dumps(organizations),
+            "body": json.dumps(response_body),
         }
 
     except json.JSONDecodeError as e:

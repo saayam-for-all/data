@@ -250,6 +250,16 @@ def _readable(value):
     return None if is_blank(value) else str(value).replace("_", " ").strip()
 
 
+def _short_state(state_id):
+    """'US-CA' -> 'CA', 'CA' -> 'CA'; longer ids/names -> None (use the name)."""
+    if is_blank(state_id):
+        return None
+    value = str(state_id).strip()
+    if "-" in value:
+        value = value.split("-", 1)[1]
+    return value if len(value) <= 3 else None
+
+
 def get_beneficiary_location_candidates(request_id, beneficiary_id):
     """Ordered beneficiary/request location sources for distance (issue #433).
 
@@ -326,6 +336,14 @@ def get_beneficiary_location_candidates(request_id, beneficiary_id):
                 address=address,
                 city=profile.get("city_name"),
                 state=profile.get("state_id"),
+                # City level only: this is shown to volunteers in the app.
+                display=_join_parts(
+                    [
+                        profile.get("city_name"),
+                        _short_state(profile.get("state_id"))
+                        or _readable(profile.get("state_name")),
+                    ]
+                ) if not is_blank(profile.get("city_name")) else None,
             )
         )
 

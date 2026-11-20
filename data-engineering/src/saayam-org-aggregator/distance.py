@@ -92,6 +92,7 @@ DEFAULT_GEOCODE_WORKERS = 4          # threads that run external calls
 DEFAULT_CITY_TABLE_RETRY_MAX_S = 60.0  # longest wait between retries of a failing cities load
 DEFAULT_CITY_TABLE_REFRESH_S = 6 * 3600.0  # reload a good cities table this often
 DEFAULT_CITY_TABLE_EMPTY_RECHECK_S = 60.0  # re-check an EMPTY cities table this often
+DEFAULT_NEAREST_CITY_MAX_MILES = 25.0  # beneficiary display: nearest city within this distance
 
 
 class LookupUnavailable(Exception):
@@ -267,6 +268,12 @@ class Geocoder:
         hold a background thread, never the response."""
         raise NotImplementedError
 
+    def nearest_city(self, point: "GeoPoint",
+                     max_miles: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """Reverse lookup for display: {'city', 'state', 'miles'} or None.
+        Only local providers implement it (no external calls for display)."""
+        return None
+
 
 class NoGeocoder(Geocoder):
     """No provider configured: anything that needs geocoding is deferred."""
@@ -310,6 +317,8 @@ class CityTableGeocoder(Geocoder):
         self._rows_loader = rows_loader
         self._by_city_state: Optional[Dict[Tuple[str, str], GeoPoint]] = None
         self._by_city: Dict[str, Optional[GeoPoint]] = {}
+        # 1-degree grid cell -> [(point, city, state)] for nearest_city()
+        self._grid: Dict[Tuple[int, int], List[Tuple[GeoPoint, str, Optional[str]]]] = {}
         self.retry_max_s = float(os.environ.get("CITY_TABLE_RETRY_MAX_S",
                                                 DEFAULT_CITY_TABLE_RETRY_MAX_S)
                                  if retry_max_s is None else retry_max_s)
@@ -383,6 +392,7 @@ class CityTableGeocoder(Geocoder):
     def _index(self, rows: Iterable[Dict[str, Any]]) -> None:
         by_city_state: Dict[Tuple[str, str], GeoPoint] = {}
         by_city: Dict[str, Optional[GeoPoint]] = {}
+        grid: Dict[Tuple[int, int], List[Tuple[GeoPoint, str, Optional[str]]]] = {}
         for row in rows:
             lat = row.get("lattitude", row.get("latitude"))
             point = _make_point(lat, row.get("longitude"), "cities", approximate=True)
@@ -400,7 +410,9 @@ class CityTableGeocoder(Geocoder):
                         by_city_state[(city_key, self._key(short))] = point
             # City alone is only trusted when the name is unambiguous.
             by_city[city_key] = point if city_key not in by_city else None
-        self._by_city_state, self._by_city = by_city_state, by_city
+            grid.setdefault(_cell(point), []).append(
+                (point, str(city).strip(), _state_label(row)))
+        self._by_city_state, self._by_city, self._grid = by_city_state, by_city, grid
 
     def _lookup(self, city: Any, state: Any) -> Optional[GeoPoint]:
         if is_blank(city):
@@ -442,6 +454,51 @@ class CityTableGeocoder(Geocoder):
         return GeocodeResult(STATUS_NOT_FOUND, cacheable=bool(self._by_city_state))
 
 
+    def nearest_city(self, point, max_miles=None):
+        """Closest city in the cities table to `point`, if within `max_miles`.
+
+        Used to show a readable beneficiary location ("Sunnyvale, CA") when we
+        only have coordinates. Never raises; returns None if the table is
+        unavailable, empty, or no city is close enough.
+        """
+        if point is None:
+            return None
+        limit = DEFAULT_NEAREST_CITY_MAX_MILES if max_miles is None else max_miles
+        try:
+            self._load()
+        except LookupUnavailable:
+            return None
+        if not self._grid:
+            return None
+        lat_cell, lon_cell = _cell(point)
+        # 25 miles is under 1 degree of latitude, and under 1 degree of longitude
+        # below ~69 degrees latitude, so the 3x3 cells around the point are enough.
+        best = None
+        for dlat in (-1, 0, 1):
+            for dlon in (-1, 0, 1):
+                for city_point, city, state in self._grid.get((lat_cell + dlat, lon_cell + dlon), ()):
+                    miles = haversine_miles(point, city_point)
+                    if miles <= limit and (best is None or miles < best["miles"]):
+                        best = {"city": city, "state": state, "miles": round(miles, 1)}
+        return best
+
+
+def _cell(point: "GeoPoint") -> Tuple[int, int]:
+    return int(math.floor(point.lat)), int(math.floor(point.lon))
+
+
+def _state_label(row: Dict[str, Any]) -> Optional[str]:
+    """'US-CA' -> 'CA'; else the state code, id or name, whichever is there."""
+    code = row.get("state_code")
+    if not is_blank(code):
+        code = str(code).strip()
+        return code.split("-", 1)[1] if "-" in code else code
+    for field in ("state_id", "state_name"):
+        if not is_blank(row.get(field)):
+            return str(row.get(field)).strip()
+    return None
+
+
 class ChainGeocoder(Geocoder):
     """Try providers in order; first 'ok' wins."""
 
@@ -469,6 +526,14 @@ class ChainGeocoder(Geocoder):
             if status in statuses:
                 return GeocodeResult(status)
         return GeocodeResult(STATUS_NOT_FOUND, cacheable=cacheable)
+
+    def nearest_city(self, point, max_miles=None):
+        for provider in self.providers:
+            if not provider.external:
+                found = provider.nearest_city(point, max_miles)
+                if found:
+                    return found
+        return None
 
 
 # name -> factory(context) -> Geocoder. context carries e.g. the cities loader.
@@ -697,6 +762,7 @@ class LocationCandidate:
     city: Optional[str] = None
     state: Optional[str] = None
     lookup_failed: bool = False   # the DB query for this step failed (-> "error")
+    display: Optional[str] = None  # city-level text to show users, e.g. "San Jose, CA"
 
 
 def resolve_beneficiary_point(candidates: Sequence[LocationCandidate],
@@ -734,6 +800,54 @@ def resolve_beneficiary_point(candidates: Sequence[LocationCandidate],
         if status in seen:
             return None, status
     return None, STATUS_UNKNOWN_LOCATION
+
+
+def describe_beneficiary_location(point: Optional[GeoPoint], status: str,
+                                  candidates: Sequence[LocationCandidate],
+                                  geocoder: Optional[Geocoder] = None) -> Dict[str, Any]:
+    """Readable beneficiary location for the app (shown above the org list).
+
+    City level only ("Sunnyvale, CA"), never a street address, because volunteers
+    see this for other people's requests. Coordinates are rounded to 2 decimals
+    (about 1 km). Sources, in order:
+      1. the place the distance point came from, if it was text ("Oakland, CA"
+         or the profile's city);
+      2. otherwise (stored coordinates), the nearest city in the cities table
+         within DEFAULT_NEAREST_CITY_MAX_MILES;
+      3. otherwise the beneficiary profile's city.
+    `display` is None when none of these exist; the app then shows
+    "Not available".
+    """
+    summary: Dict[str, Any] = {
+        "display": None, "city": None, "state": None, "display_source": None,
+        "status": status, "source": None, "latitude": None, "longitude": None,
+        "approximate": None,
+    }
+
+    def _use(display, city, state, source):
+        summary.update(display=display, city=city, state=state, display_source=source)
+
+    if point is not None:
+        summary.update(source=point.source, latitude=round(point.lat, 2),
+                       longitude=round(point.lon, 2), approximate=bool(point.approximate))
+        origin = next((c for c in candidates if c.source == point.source), None)
+        if origin is not None and origin.coordinates is None and \
+                not is_blank(origin.display or origin.address):
+            _use(origin.display or origin.address, origin.city, origin.state, origin.source)
+        elif geocoder is not None:
+            try:
+                near = geocoder.nearest_city(point)
+            except Exception as exc:  # noqa: BLE001  (display must never break the response)
+                logger.warning("nearest city lookup failed: %s", exc)
+                near = None
+            if near:
+                _use(join_parts([near["city"], near["state"]]), near["city"], near["state"],
+                     "cities.nearest")
+    if summary["display"] is None:
+        profile = next((c for c in candidates if not is_blank(c.display)), None)
+        if profile is not None:
+            _use(profile.display, profile.city, profile.state, profile.source)
+    return summary
 
 
 # --------------------------------------------------------------------------- #
