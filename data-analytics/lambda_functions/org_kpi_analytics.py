@@ -1,7 +1,7 @@
 """Organization dashboard KPIs from CSVs in the adjacent mock_data directory.
 
 Without custom dates, return 7D, 30D, 1Y and All. A complete custom
-start_date/end_date pair returns only Custom. Dates are inclusive and UTC.
+start_date/end_date pair returns only Custom. Dates are inclusive and UTC; a custom start must precede its end.
 """
 
 import csv
@@ -33,13 +33,17 @@ def is_blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+def reject_json_constant(value):
+    raise BadRequestError("Request body is not valid JSON")
+
+
 def parse_event_body(event):
     body = event.get("body", event) if isinstance(event, dict) else event
     if is_blank(body):
         return {}
     if isinstance(body, str):
         try:
-            body = json.loads(body)
+            body = json.loads(body, parse_constant=reject_json_constant)
         except json.JSONDecodeError:
             raise BadRequestError("Request body is not valid JSON") from None
     if not isinstance(body, dict):
@@ -58,37 +62,35 @@ def normalize_org_type(value):
 def parse_filters(body):
     country = body.get("country")
     org_type = body.get("organization_type")
-    if not is_blank(country) and not isinstance(country, str):
-        raise BadRequestError("country must be a string")
-    if not is_blank(org_type) and not isinstance(org_type, str):
-        raise BadRequestError("organization_type must be a string")
-    country = normalize_country(country) if not is_blank(country) else "ALL"
+    if ((country is not None and not isinstance(country, str))
+            or (org_type is not None and not isinstance(org_type, str))):
+        raise BadRequestError("country and organization_type must be text")
+    country = normalize_country(country) if not is_blank(country) else None
     org_type = normalize_org_type(org_type) if not is_blank(org_type) else "all"
     if org_type != "all" and org_type not in ORGANIZATION_TYPES:
         raise BadRequestError("organization_type must be non_profit, for_profit or ALL")
-    return (None if country == "ALL" else country,
-            None if org_type == "all" else org_type)
+    return country, (None if org_type == "all" else org_type)
 
 
 def parse_date(value, field):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value.strip()):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
         raise BadRequestError(f"{field} must be a date in YYYY-MM-DD format")
     try:
-        return date.fromisoformat(value.strip())
+        return date.fromisoformat(value)
     except ValueError:
         raise BadRequestError(f"{field} is not a real calendar date") from None
 
 
 def parse_date_pair(body):
     start, end = body.get("start_date"), body.get("end_date")
-    if is_blank(start) and is_blank(end):
+    if "start_date" not in body and "end_date" not in body:
         return None
-    if is_blank(start) or is_blank(end):
+    if "start_date" not in body or "end_date" not in body or is_blank(start) or is_blank(end):
         raise BadRequestError("start_date and end_date must be sent together")
     start = parse_date(start, "start_date")
     end = parse_date(end, "end_date")
-    if start > end:
-        raise BadRequestError("start_date must be on or before end_date")
+    if start >= end:
+        raise BadRequestError("start_date must be before end_date")
     return start, end
 
 
@@ -128,7 +130,7 @@ def parse_created_at(value):
 def load_data():
     organizations = read_csv("organizations.csv", (
         "org_id", "state_id", "org_type", "org_rating", "is_collaborator",
-        "is_contributor", "created_at",
+        "created_at",
     ))
     states = read_csv("states.csv", ("state_id", "country_id"))
     countries = read_csv("countries.csv", ("country_id", "country_name", "country_code"))
@@ -174,7 +176,7 @@ def total_collaborators(rows):
 
 
 def total_contributors(rows):
-    return sum((row["is_contributor"] or "").strip().lower() in TRUE_VALUES for row in rows)
+    return sum((row.get("is_contributor") or "").strip().lower() in TRUE_VALUES for row in rows)
 
 
 def avg_org_rating(rows):
