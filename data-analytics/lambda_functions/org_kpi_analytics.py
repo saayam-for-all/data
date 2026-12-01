@@ -104,9 +104,9 @@ def parse_filters(body: dict) -> Tuple[Optional[str], Optional[str]]:
     """Returns (country, org_type), normalized. None means ALL."""
     country, org_type = body.get("country"), body.get("organization_type")
     if country is not None and not isinstance(country, str):
-        raise BadRequestError("country must be a string")
+        raise BadRequestError("country and organization_type must be text")
     if org_type is not None and not isinstance(org_type, str):
-        raise BadRequestError("organization_type must be a string")
+        raise BadRequestError("country and organization_type must be text")
 
     country = normalize_country(country) if country is not None else ""
     org_type = normalize_org_type(org_type) if org_type is not None else ""
