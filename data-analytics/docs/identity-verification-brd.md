@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Author | Omsali; revised from the earlier research draft by Purnendu Kale (`ipurnendu26`, [commit](https://github.com/saayam-for-all/data/commit/d16ee75bc3da7c210ad8b820eadefbfd8d5b9fbc)) |
+| Author | Omsali |
 | Date / version / status | 2026-11-24 / 0.2 / **Draft — for leadership review** |
 | Issue / delivery | [#694][S01]; document only; PR base `test`; requested deadline 2026-11-22 |
 | Proposed reviewers (not yet approved) | Issue maintainer; Data Analytics lead; volunteer operations/safeguarding owner; engineering lead; privacy/legal counsel; budget owner |
