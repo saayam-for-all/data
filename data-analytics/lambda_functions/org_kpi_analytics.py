@@ -15,6 +15,7 @@ HEADERS = {
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
 }
+INVALID_DATE = "Invalid date format or start_date after end_date"
 TRUE_VALUES = {"true", "1", "t", "yes"}
 
 
@@ -36,26 +37,26 @@ def parse_body(event):
     return body
 
 
-def parse_day(value, key):
+def parse_day(value):
     if value is None or isinstance(value, str) and not value.strip():
         return None
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value.strip()):
-        raise BadRequest(f"{key} must be a date in YYYY-MM-DD format")
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise BadRequest(INVALID_DATE)
     try:
-        return date.fromisoformat(value.strip())
+        return date.fromisoformat(value)
     except ValueError as exc:
-        raise BadRequest(f"{key} is not a real calendar date") from exc
+        raise BadRequest(INVALID_DATE) from exc
 
 
 def time_windows(body, today):
     """Inclusive UTC dates. The year bucket includes the current and prior 11 months."""
-    start = parse_day(body.get("start_date"), "start_date")
-    end = parse_day(body.get("end_date"), "end_date")
+    start = parse_day(body.get("start_date"))
+    end = parse_day(body.get("end_date"))
     if (start is None) != (end is None):
-        raise BadRequest("start_date and end_date must be sent together")
+        raise BadRequest(INVALID_DATE)
     if start is not None:
         if start > end:
-            raise BadRequest("start_date must be on or before end_date")
+            raise BadRequest(INVALID_DATE)
         return {"Custom": (start, end)}
     year_start = date(today.year - 1, today.month + 1, 1) if today.month < 12 else date(today.year, 1, 1)
     return {
@@ -92,8 +93,10 @@ def utc_day(value):
 def filtered_organizations(body):
     country = body.get("country")
     org_type = body.get("organization_type")
-    if any(v is not None and not isinstance(v, str) for v in (country, org_type)):
-        raise BadRequest("country and organization_type must be text")
+    if country is not None and not isinstance(country, str):
+        raise BadRequest("country must be a string")
+    if org_type is not None and not isinstance(org_type, str):
+        raise BadRequest("organization_type must be a string")
     country = country_key(country or "")
     org_type = type_key(org_type or "")
     if org_type not in ("", "all", "non_profit", "for_profit"):
@@ -179,3 +182,6 @@ def lambda_handler(event, context):
     except Exception:
         logging.exception("Organization KPI analytics failed")
         return response(500, {"error": "Internal server error"})
+
+
+
