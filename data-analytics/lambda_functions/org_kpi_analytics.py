@@ -9,6 +9,7 @@ import csv
 import json
 import logging
 import math
+import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -19,6 +20,7 @@ DATA_DIR = Path(__file__).resolve().parent / "mock_data"
 WINDOWS = ("7D", "30D", "1Y", "All")
 TRUE_VALUES = frozenset(("true", "t", "1", "yes"))
 ORG_TYPES = frozenset(("non_profit", "for_profit"))
+DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 HEADERS = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
@@ -61,12 +63,12 @@ def is_blank(value):
 
 def parse_date(value, name):
     """Dates in requests must be actual calendar days in YYYY-MM-DD form."""
-    if not isinstance(value, str) or len(value.strip()) != 10:
+    if not isinstance(value, str) or not DATE_PATTERN.fullmatch(value.strip()):
         raise BadRequest(f"{name} must be a date in YYYY-MM-DD format")
     try:
         return datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
-        raise BadRequest(f"{name} must be a valid date in YYYY-MM-DD format") from None
+        raise BadRequest(f"{name} is not a real calendar date") from None
 
 
 def custom_date_pair(body):
@@ -95,10 +97,9 @@ def parse_filters(body):
     """Parse filter values once; None means no filter."""
     country = body.get("country")
     org_type = body.get("organization_type")
-    if country is not None and not isinstance(country, str):
-        raise BadRequest("country must be a string")
-    if org_type is not None and not isinstance(org_type, str):
-        raise BadRequest("organization_type must be a string")
+    if ((country is not None and not isinstance(country, str))
+            or (org_type is not None and not isinstance(org_type, str))):
+        raise BadRequest("country and organization_type must be text")
     country = normalize_country(country or "ALL")
     org_type = normalize_org_type(org_type or "ALL")
     if org_type != "all" and org_type not in ORG_TYPES:
