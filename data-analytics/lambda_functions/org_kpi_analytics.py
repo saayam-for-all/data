@@ -6,11 +6,14 @@ With no dates the response has 7D/30D/1Y/All and no Custom key.
 If start_date and end_date are sent (YYYY-MM-DD, both inclusive), only Custom
 is returned.
 The country and organization_type filters apply to every window.
+Bad input returns 400 with an error message; anything unexpected returns
+500 {"error": "Internal server error"}.
 
 Data comes from organizations.csv, states.csv and countries.csv in the
 mock_data folder next to this file. No environment variables are needed.
 """
 
+import base64
 import json
 import logging
 import math
@@ -30,7 +33,14 @@ TRUE_VALUES = ("true", "t", "1", "yes")
 ORG_COLUMNS = (
     "state_id", "org_type", "org_rating", "is_collaborator", "is_contributor", "created_at",
 )
-DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+DATE_ERROR = "Invalid date format or start_date after end_date"
+INTERNAL_ERROR = "Internal server error"
+# Keys that mark an API Gateway event rather than a direct invocation payload
+API_GATEWAY_KEYS = (
+    "body", "httpMethod", "requestContext", "headers", "queryStringParameters",
+    "routeKey", "isBase64Encoded",
+)
 MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_data")
 
 HEADERS = {
@@ -46,17 +56,25 @@ class BadRequestError(ValueError):
 
 
 class DataSourceError(RuntimeError):
-    """Missing file or column on our side (500)."""
+    """Missing file or column on our side (500, details are only logged)."""
 
 
 # --------------------------------------------------------------------------- #
 # Request parsing and validation
 # --------------------------------------------------------------------------- #
 def parse_event_body(event):
-    """Get the filters dict out of the Lambda event."""
-    if not event:
+    """Get the request dict from an API Gateway event or a direct invocation payload."""
+    if event is None:
         return {}
-    body = event.get("body", event) if isinstance(event, dict) else event
+    if isinstance(event, dict) and any(key in event for key in API_GATEWAY_KEYS):
+        body = event.get("body")
+        if isinstance(body, str) and event.get("isBase64Encoded"):
+            try:
+                body = base64.b64decode(body, validate=True).decode("utf-8")
+            except ValueError:
+                raise BadRequestError("Request body is not valid JSON") from None
+    else:
+        body = event
     if body is None or (isinstance(body, str) and not body.strip()):
         return {}
     if isinstance(body, str):
@@ -80,16 +98,18 @@ def normalize_org_type(value):
     return ORG_TYPE_ALIASES.get(normalized, normalized)
 
 
+def string_filter(body, key):
+    """The raw filter value; None if missing or null, 400 if it isn't a string."""
+    value = body.get(key)
+    if value is not None and not isinstance(value, str):
+        raise BadRequestError(f"{key} must be a string")
+    return value
+
+
 def parse_filters(body):
     """Returns (country, org_type), normalized. None means ALL."""
-    country = body.get("country")
-    org_type = body.get("organization_type")
-    country = "ALL" if country is None else country
-    org_type = "ALL" if org_type is None else org_type
-    if not isinstance(country, str) or not isinstance(org_type, str):
-        raise BadRequestError("country and organization_type must be text")
-    country = normalize_country(country)
-    org_type = normalize_org_type(org_type)
+    country = normalize_country(string_filter(body, "country") or "")
+    org_type = normalize_org_type(string_filter(body, "organization_type") or "")
     if org_type not in ORGANIZATION_TYPES + ("all", ""):
         raise BadRequestError("organization_type must be non_profit, for_profit or ALL")
     return (
@@ -103,27 +123,27 @@ def is_blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def parse_date(value, key):
+def parse_date(value):
     """Parse a YYYY-MM-DD string into a date."""
     if not isinstance(value, str) or not DATE_PATTERN.match(value.strip()):
-        raise BadRequestError(f"{key} must be a date in YYYY-MM-DD format")
+        raise BadRequestError(DATE_ERROR)
     try:
         return datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
-        raise BadRequestError(f"{key} is not a real calendar date") from None
+        raise BadRequestError(DATE_ERROR) from None
 
 
-def parse_date_pair(body, start_key="start_date", end_key="end_date"):
-    """Returns (start, end), or None if the pair wasn't sent."""
-    start, end = body.get(start_key), body.get(end_key)
+def parse_date_pair(body):
+    """Returns (start, end), or None if neither start_date nor end_date was sent."""
+    start, end = body.get("start_date"), body.get("end_date")
     start_blank, end_blank = is_blank(start), is_blank(end)
     if start_blank and end_blank:
         return None
     if start_blank or end_blank:
-        raise BadRequestError(f"{start_key} and {end_key} must be sent together")
-    start, end = parse_date(start, start_key), parse_date(end, end_key)
+        raise BadRequestError(DATE_ERROR)
+    start, end = parse_date(start), parse_date(end)
     if start > end:
-        raise BadRequestError(f"{start_key} must be on or before {end_key}")
+        raise BadRequestError(DATE_ERROR)
     return start, end
 
 
@@ -321,8 +341,8 @@ def lambda_handler(event, context):
     except BadRequestError as exc:
         return build_response(400, {"error": str(exc)})
     except DataSourceError as exc:
-        logger.error("Organization KPI analytics: %s", exc)
-        return build_response(500, {"error": str(exc)})
+        logger.error("Organization KPI analytics data source error: %s", exc)
+        return build_response(500, {"error": INTERNAL_ERROR})
     except Exception:
         logger.exception("Organization KPI analytics failed")
-        return build_response(500, {"error": "Internal server error"})
+        return build_response(500, {"error": INTERNAL_ERROR})
