@@ -27,6 +27,19 @@ MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_d
 
 FIXED_WINDOWS = ("7D", "30D", "1Y", "All")
 
+# Collapsed spellings map to the canonical CSV values after normalization.
+ORG_TYPE_ALIASES = {
+    "nonprofit": "non_profit",
+    "forprofit": "for_profit",
+}
+
+CORS_HEADERS = {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+}
+
 
 def _read_csv(name):
     path = os.path.join(MOCK_DATA_DIR, name)
@@ -87,7 +100,7 @@ def _is_date_only(value):
 
 
 def _to_bool(value):
-    return str(value).strip().lower() == "true"
+    return str(value).strip().lower() in ("true", "t", "1", "yes")
 
 
 def _to_rating(value):
@@ -105,21 +118,29 @@ def _to_rating(value):
 def window_bounds(window, now=None, start_date=None, end_date=None):
     """Return (start, end) UTC datetimes for a window, or (None, end) for All.
 
-    ``start`` is None for "All", meaning no lower bound. ``end`` is the upper
-    bound (inclusive by date) for every window.
+    Calendar windows, matching the other analytics APIs: 7D covers today and
+    the 6 days before it, 30D covers today and the 29 days before it, 1Y runs
+    from the 1st of the month 11 months back, and All has no lower bound.
+    Every window starts at midnight UTC of its start day and ends at ``now``.
     """
     now = now or datetime.now(timezone.utc)
     if window == "All":
         return None, now
     if window == "7D":
-        return now - timedelta(days=7), now
+        start_day = (now - timedelta(days=6)).date()
+        return datetime(start_day.year, start_day.month, start_day.day, tzinfo=timezone.utc), now
     if window == "30D":
-        return now - timedelta(days=30), now
+        start_day = (now - timedelta(days=29)).date()
+        return datetime(start_day.year, start_day.month, start_day.day, tzinfo=timezone.utc), now
     if window == "1Y":
-        return now - timedelta(days=365), now
+        year, month = now.year, now.month - 11
+        while month < 1:
+            month += 12
+            year -= 1
+        return datetime(year, month, 1, tzinfo=timezone.utc), now
     if window == "Custom":
-        start = parse_created_at(start_date) if start_date else None
-        end = parse_created_at(end_date) if end_date else now
+        start = _parse_request_date(start_date, "start_date") if start_date else None
+        end = _parse_request_date(end_date, "end_date") if end_date else now
         # A date-only end_date (no time component) covers the whole end day, so
         # organizations created later that day are included rather than dropped.
         if end is not None and end_date and _is_date_only(end_date):
@@ -138,15 +159,32 @@ def in_window(created_at, start, end):
     return True
 
 
+def _normalize_org_type(value):
+    """Normalize an organization_type filter to the CSV's canonical form."""
+    normalized = str(value).strip().lower()
+    for separator in (" ", "-"):
+        normalized = normalized.replace(separator, "_")
+    return ORG_TYPE_ALIASES.get(normalized, normalized)
+
+
+def _is_no_filter(value):
+    """None, empty, or 'ALL' (any case) means the filter is not applied."""
+    if value is None:
+        return True
+    return str(value).strip().upper() == "ALL"
+
+
 def apply_filters(organizations, country=None, organization_type=None):
     """Return organizations matching the country and organization_type filters.
 
     Country matching is case-insensitive and tolerates spaces vs underscores,
-    and accepts either the country name or the country code.
+    and accepts either the country name or the country code. A value of None,
+    "" or "ALL" (any case) skips the filter; organization_type is normalized
+    so "Non-Profit", "non profit" and "nonprofit" all match "non_profit".
     """
     result = organizations
 
-    if country:
+    if not _is_no_filter(country) and country is not None:
         wanted = str(country).strip().lower().replace(" ", "_")
         result = [
             o for o in result
@@ -154,8 +192,8 @@ def apply_filters(organizations, country=None, organization_type=None):
             or (o.get("country_code") or "").lower() == wanted
         ]
 
-    if organization_type:
-        wanted_type = str(organization_type).strip().lower()
+    if not _is_no_filter(organization_type) and organization_type is not None:
+        wanted_type = _normalize_org_type(organization_type)
         result = [o for o in result if (o.get("org_type") or "").strip().lower() == wanted_type]
 
     return result
@@ -195,8 +233,26 @@ def kpis_for_window(filtered_orgs, window, now, start_date=None, end_date=None):
     return compute_kpis(in_range)
 
 
+def _parse_request_date(value, field_name):
+    """Parse a strict yyyy-mm-dd request date, or raise ValueError.
+
+    Unlike ``parse_created_at`` (which is lenient for CSV data), request
+    parameters must be plain dates; anything else is a client error.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        raise ValueError("%s must be a date in yyyy-mm-dd format" % field_name)
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError("%s must be a date in yyyy-mm-dd format" % field_name)
+    return parsed.replace(tzinfo=timezone.utc)
+
+
 def parse_request(event):
-    """Return the request payload as a dict.
+    """Return the request payload as a dict, or raise ValueError on bad JSON.
 
     The body may arrive as a JSON string (API Gateway) or as an object. An
     empty body behaves like ``{}``. Top-level event fields are used as a
@@ -214,53 +270,103 @@ def parse_request(event):
             return {}
         try:
             parsed = json.loads(body)
-            return parsed if isinstance(parsed, dict) else {}
         except json.JSONDecodeError:
-            return {}
+            raise ValueError("Request body must be valid JSON")
+        if not isinstance(parsed, dict):
+            raise ValueError("Request body must be a JSON object")
+        return parsed
     return {}
 
 
 def build_response(status_code, body):
     return {
         "statusCode": status_code,
-        "headers": {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-        },
+        "headers": dict(CORS_HEADERS),
         "body": json.dumps(body),
     }
 
 
-def lambda_handler(event, context=None):
-    payload = parse_request(event)
+KNOWN_ORG_TYPES = ("non_profit", "for_profit")
 
-    country = payload.get("country")
+
+def validate_request(payload):
+    """Validate request parameters up front; return an error message or None.
+
+    Every 4xx check happens before any data is loaded or KPI computed, so a
+    bad request never produces a partial or misleading result.
+    """
+    for field in ("country", "organization_type"):
+        value = payload.get(field)
+        if value is not None and not isinstance(value, str):
+            return "%s must be a string" % field
+
     organization_type = payload.get("organization_type")
+    if organization_type is not None and not _is_no_filter(organization_type):
+        normalized = _normalize_org_type(organization_type)
+        if normalized not in KNOWN_ORG_TYPES:
+            return ("organization_type must be one of: non_profit, for_profit "
+                    "(or ALL for no filter)")
+
     start_date = payload.get("start_date")
     end_date = payload.get("end_date")
 
+    # Date fields must be strict yyyy-mm-dd strings when present.
+    for field, value in (("start_date", start_date), ("end_date", end_date)):
+        if value is not None and not isinstance(value, str):
+            return "%s must be a string" % field
+
+    if (start_date is None) != (end_date is None):
+        return "start_date and end_date must be provided together"
+
+    if start_date is not None and str(start_date).strip() and end_date is not None and str(end_date).strip():
+        try:
+            start = _parse_request_date(start_date, "start_date")
+            end = _parse_request_date(end_date, "end_date")
+        except ValueError as exc:
+            return str(exc)
+        if start > end:
+            return "start_date must be on or before end_date"
+
+    return None
+
+
+def lambda_handler(event, context=None):
     try:
+        try:
+            payload = parse_request(event)
+        except ValueError as exc:
+            return build_response(400, {"error": str(exc)})
+
+        error = validate_request(payload)
+        if error:
+            return build_response(400, {"error": error})
+
+        country = payload.get("country")
+        organization_type = payload.get("organization_type")
+        start_date = payload.get("start_date")
+        end_date = payload.get("end_date")
+
         organizations = load_organizations()
-    except (OSError, csv.Error) as exc:
-        return build_response(500, {"error": "Could not load data: %s" % exc})
 
-    # Parse each organization's created_at once, up front.
-    for org in organizations:
-        org["_created_at"] = parse_created_at(org.get("created_at"))
+        # Parse each organization's created_at once, up front.
+        for org in organizations:
+            org["_created_at"] = parse_created_at(org.get("created_at"))
 
-    # Filters are applied once, before any KPI is calculated.
-    filtered = apply_filters(organizations, country=country, organization_type=organization_type)
+        # Filters are applied once, before any KPI is calculated.
+        filtered = apply_filters(organizations, country=country, organization_type=organization_type)
 
-    now = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
 
-    # A date pair returns only Custom; otherwise the four fixed windows.
-    if start_date and end_date:
-        result = {"Custom": kpis_for_window(filtered, "Custom", now, start_date, end_date)}
-    else:
-        result = {w: kpis_for_window(filtered, w, now) for w in FIXED_WINDOWS}
+        # A date pair returns only Custom; otherwise the four fixed windows.
+        if start_date and end_date:
+            result = {"Custom": kpis_for_window(filtered, "Custom", now, start_date, end_date)}
+        else:
+            result = {w: kpis_for_window(filtered, w, now) for w in FIXED_WINDOWS}
 
-    return build_response(200, result)
+        return build_response(200, result)
+
+    except Exception as exc:  # noqa: BLE001 - Lambda boundary handler
+        print("Internal error: %s: %s" % (type(exc).__name__, exc))
+        return build_response(500, {"error": "Internal server error (%s)" % type(exc).__name__})
 
 
-if __name__ == "__main__":
-    print(json.dumps(json.loads(lambda_handler({}, None)["body"]), indent=2))
