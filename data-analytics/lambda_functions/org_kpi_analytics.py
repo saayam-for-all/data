@@ -20,12 +20,16 @@ is a small named step so new KPIs can be added without touching the others.
 
 import csv
 import json
+import re
 import os
 from datetime import datetime, timedelta, timezone
 
 MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_data")
 
 FIXED_WINDOWS = ("7D", "30D", "1Y", "All")
+
+# Error messages, worded exactly as specified in the task's error table.
+DATE_ERROR = "Invalid date format or start_date after end_date"
 
 # Collapsed spellings map to the canonical CSV values after normalization.
 ORG_TYPE_ALIASES = {
@@ -159,6 +163,17 @@ def in_window(created_at, start, end):
     return True
 
 
+def _is_known_country(organizations, country):
+    """True when the filter matches a country name or code present in the data."""
+    wanted = str(country).strip().lower().replace(" ", "_")
+    for org in organizations:
+        if (org.get("country_name") or "").lower() == wanted:
+            return True
+        if (org.get("country_code") or "").lower() == wanted:
+            return True
+    return False
+
+
 def _normalize_org_type(value):
     """Normalize an organization_type filter to the CSV's canonical form."""
     normalized = str(value).strip().lower()
@@ -242,12 +257,13 @@ def _parse_request_date(value, field_name):
     if value is None:
         return None
     text = str(value).strip()
-    if not text:
-        raise ValueError("%s must be a date in yyyy-mm-dd format" % field_name)
+    # Strict format: exactly yyyy-mm-dd, zero-padded (rejects 01/01/2026 and 2026-1-1).
+    if not re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", text):
+        raise ValueError(DATE_ERROR)
     try:
         parsed = datetime.strptime(text, "%Y-%m-%d")
     except ValueError:
-        raise ValueError("%s must be a date in yyyy-mm-dd format" % field_name)
+        raise ValueError(DATE_ERROR)
     return parsed.replace(tzinfo=timezone.utc)
 
 
@@ -304,11 +320,10 @@ def validate_request(payload):
     if organization_type is not None and not _is_no_filter(organization_type):
         normalized = _normalize_org_type(organization_type)
         if normalized not in KNOWN_ORG_TYPES:
-            return ("organization_type must be one of: non_profit, for_profit "
-                    "(or ALL for no filter)")
+            return "organization_type must be non_profit, for_profit or ALL"
 
-    start_date = payload.get("start_date")
-    end_date = payload.get("end_date")
+    start_date = payload.get("start_date") or None
+    end_date = payload.get("end_date") or None
 
     # Date fields must be strict yyyy-mm-dd strings when present.
     for field, value in (("start_date", start_date), ("end_date", end_date)):
@@ -316,7 +331,7 @@ def validate_request(payload):
             return "%s must be a string" % field
 
     if (start_date is None) != (end_date is None):
-        return "start_date and end_date must be provided together"
+        return DATE_ERROR
 
     if start_date is not None and str(start_date).strip() and end_date is not None and str(end_date).strip():
         try:
@@ -325,7 +340,7 @@ def validate_request(payload):
         except ValueError as exc:
             return str(exc)
         if start > end:
-            return "start_date must be on or before end_date"
+            return DATE_ERROR
 
     return None
 
@@ -348,6 +363,11 @@ def lambda_handler(event, context=None):
 
         organizations = load_organizations()
 
+        # A country filter must name a known country (code or name).
+        if country is not None and not _is_no_filter(country):
+            if not _is_known_country(organizations, country):
+                return build_response(400, {"error": "Unknown country"})
+
         # Parse each organization's created_at once, up front.
         for org in organizations:
             org["_created_at"] = parse_created_at(org.get("created_at"))
@@ -367,6 +387,6 @@ def lambda_handler(event, context=None):
 
     except Exception as exc:  # noqa: BLE001 - Lambda boundary handler
         print("Internal error: %s: %s" % (type(exc).__name__, exc))
-        return build_response(500, {"error": "Internal server error (%s)" % type(exc).__name__})
+        return build_response(500, {"error": "Internal server error"})
 
 
