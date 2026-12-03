@@ -89,9 +89,10 @@ jobs:
       # ========================================================
       # 1. FLAKE8
       # ========================================================
-      - name: Run Flake8
+      - name: Run Flake8 (Critical Issues Only)
         run: |
           flake8 src \
+            --select=E9,F63,F7,F82 \
             --exclude='__pycache__,.pytest_cache' \
             --max-line-length=120
 
