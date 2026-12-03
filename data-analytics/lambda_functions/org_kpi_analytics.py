@@ -183,10 +183,10 @@ def _normalize_org_type(value):
 
 
 def _is_no_filter(value):
-    """None, empty, or 'ALL' (any case) means the filter is not applied."""
+    """None, blank, or 'ALL' (any case) means the filter is not applied."""
     if value is None:
         return True
-    return str(value).strip().upper() == "ALL"
+    return str(value).strip().upper() in ("", "ALL")
 
 
 def apply_filters(organizations, country=None, organization_type=None):
