@@ -35,6 +35,7 @@ REQUIRED_STATE_COLUMNS = ("state_id", "country_id")
 REQUIRED_COUNTRY_COLUMNS = ("country_id", "country_name", "country_code")
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_ERROR = "Invalid date format or start_date after end_date"
 MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_data")
 
 HEADERS = {
@@ -84,9 +85,9 @@ def parse_filters(body):
         org_type = "ALL"
 
     if not isinstance(country, str):
-        raise BadRequestError("country must be text")
+        raise BadRequestError("country must be a string")
     if not isinstance(org_type, str):
-        raise BadRequestError("organization_type must be text")
+        raise BadRequestError("organization_type must be a string")
 
     if not country.strip():
         country = "ALL"
@@ -105,13 +106,13 @@ def parse_filters(body):
 def is_blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
 
-def parse_date(value, key):
+def parse_date(value):
     if not isinstance(value, str) or not DATE_PATTERN.match(value.strip()):
-        raise BadRequestError(f"{key} must be a date in YYYY-MM-DD format")
+        raise BadRequestError(DATE_ERROR)
     try:
         return datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
-        raise BadRequestError(f"{key} is not a real calendar date") from None
+        raise BadRequestError(DATE_ERROR) from None
 
 def parse_date_pair(body, start_key, end_key):
     start, end = body.get(start_key), body.get(end_key)
@@ -119,10 +120,10 @@ def parse_date_pair(body, start_key, end_key):
     if start_blank and end_blank:
         return None
     if start_blank or end_blank:
-        raise BadRequestError(f"{start_key} and {end_key} must be sent together")
-    start, end = parse_date(start, start_key), parse_date(end, end_key)
+        raise BadRequestError(DATE_ERROR)
+    start, end = parse_date(start), parse_date(end)
     if start > end:
-        raise BadRequestError(f"{start_key} must be on or before {end_key}")
+        raise BadRequestError(DATE_ERROR)
     return start, end
 
 # --------------------------------------------------------------------------
@@ -192,12 +193,12 @@ def calculate_kpis(orgs):
 # --------------------------------------------------------------------------
 # Data loading and filters
 # --------------------------------------------------------------------------
-def read_mock_csv(*filenames):
-    for filename in filenames:
-        path = os.path.join(MOCK_DATA_DIR, filename)
-        if os.path.exists(path):
-            return pd.read_csv(path, dtype=str)
-    raise DataSourceError(f"{filenames[0]} not found in mock_data folder")
+def read_mock_csv(filename):
+    path = os.path.join(MOCK_DATA_DIR, filename)
+    if not os.path.exists(path):
+        raise DataSourceError(f"{filename} not found in mock_data folder")
+    return pd.read_csv(path, dtype=str)
+    
 
 def validate_columns(data, required_columns, filename):
     missing = [col for col in required_columns if col not in data.columns]
@@ -224,20 +225,10 @@ def load_data():
     orgs["is_contributor"] = to_bool(orgs["is_contributor"])
     orgs["rating_value"] = pd.to_numeric(orgs[RATING_COLUMN], errors="coerce")
 
-    orgs = orgs.drop(
-        columns=[
-            col
-            for col in ("country_id", "country_name", "country_code")
-            if col in orgs.columns
-        ]
-    )
+    if "country_id" in orgs.columns:
+        orgs = orgs.drop(columns=["country_id"])
     state_lookup = states[["state_id", "country_id"]].drop_duplicates("state_id")
-    country_lookup = countries[
-        ["country_id", "country_name", "country_code"]
-    ].drop_duplicates("country_id")
-
     orgs = orgs.merge(state_lookup, on="state_id", how="left")
-    orgs = orgs.merge(country_lookup, on="country_id", how="left")
 
     return orgs[orgs["created_at"].notna()], countries
 
@@ -285,7 +276,7 @@ def lambda_handler(event, context):
         return build_response(400, {"error": str(exc)})
     except DataSourceError as exc:
         logger.error("Org KPI analytics: %s", exc)
-        return build_response(500, {"error": str(exc)})
+        return build_response(500, {"error": "Internal server error"})
     except Exception:
         logger.exception("Org KPI analytics failed")
         return build_response(500, {"error": "Internal server error"})
