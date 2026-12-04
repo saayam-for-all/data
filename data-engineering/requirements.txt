@@ -1,3 +1,4 @@
+-r src/requests_deidentification/requirements.txt
 blinker==1.8.2
 click==8.1.7
 colorama==0.4.6
