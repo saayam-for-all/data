@@ -129,7 +129,8 @@ def window_bounds(window, now=None, start_date=None, end_date=None):
     """
     now = now or datetime.now(timezone.utc)
     if window == "All":
-        return None, now
+        # All is everything: neither a start nor an end limit.
+        return None, None
     if window == "7D":
         start_day = (now - timedelta(days=6)).date()
         return datetime(start_day.year, start_day.month, start_day.day, tzinfo=timezone.utc), now
@@ -163,13 +164,13 @@ def in_window(created_at, start, end):
     return True
 
 
-def _is_known_country(organizations, country):
-    """True when the filter matches a country name or code present in the data."""
+def _is_known_country(country):
+    """True when the filter matches a country name or code in countries.csv."""
     wanted = str(country).strip().lower().replace(" ", "_")
-    for org in organizations:
-        if (org.get("country_name") or "").lower() == wanted:
+    for c in _read_csv("countries.csv"):
+        if (c.get("country_name") or "").lower() == wanted:
             return True
-        if (org.get("country_code") or "").lower() == wanted:
+        if (c.get("country_code") or "").lower() == wanted:
             return True
     return False
 
@@ -325,10 +326,11 @@ def validate_request(payload):
     start_date = payload.get("start_date") or None
     end_date = payload.get("end_date") or None
 
-    # Date fields must be strict yyyy-mm-dd strings when present.
+    # Date fields must be strict yyyy-mm-dd strings when present; anything
+    # else falls under the shared date error from the task's error table.
     for field, value in (("start_date", start_date), ("end_date", end_date)):
         if value is not None and not isinstance(value, str):
-            return "%s must be a string" % field
+            return DATE_ERROR
 
     if (start_date is None) != (end_date is None):
         return DATE_ERROR
@@ -363,9 +365,10 @@ def lambda_handler(event, context=None):
 
         organizations = load_organizations()
 
-        # A country filter must name a known country (code or name).
+        # A country filter must name a known country (code or name), even when
+        # that country has no organizations in the data.
         if country is not None and not _is_no_filter(country):
-            if not _is_known_country(organizations, country):
+            if not _is_known_country(country):
                 return build_response(400, {"error": "Unknown country"})
 
         # Parse each organization's created_at once, up front.
