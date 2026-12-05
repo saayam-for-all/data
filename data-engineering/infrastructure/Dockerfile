@@ -4,9 +4,10 @@ FROM python:3.12-slim
 # Set the working directory in the container
 WORKDIR /app
 
-# Install any needed packages specified in requirements.txt
+# Install the Flask service dependencies using the shared version pins.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --constraint requirements.txt \
+    Flask Flask-SQLAlchemy deep-translator langdetect psycopg2-binary
 COPY src ./src
 
 # Set environment variables
