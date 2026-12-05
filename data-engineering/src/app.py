@@ -8,6 +8,7 @@ from src.translation.lang_detection import translate_to_english
 app = Flask(__name__)
 
 app.config.from_object(config)
+app.debug = False
 db.init_app(app)
 
 with app.app_context():
@@ -82,5 +83,5 @@ def translate_request_content():
     return jsonify(response), 200
 
 # Run the application
-if __name__ in "main":
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run(debug=False, use_debugger=False, use_reloader=False)
