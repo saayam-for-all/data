@@ -1,0 +1,4 @@
+{
+  "text_columns": ["req_subj", "req_desc"],
+  "ignored_entity_types": ["DATE_TIME", "AGE"]
+}
