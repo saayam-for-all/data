@@ -1,19 +1,20 @@
 import csv
 import gzip
 import io
+import json
 import os
 from contextlib import closing
 from functools import cache
 from hashlib import sha256
+from pathlib import Path
 from urllib.parse import unquote_plus
-
-import boto3
-from botocore.exceptions import ClientError
 
 if __package__:
     from .privacy import broad_location, mask_text
+    from .replay_comprehend import aws_client, build as build_comprehend
 else:
     from privacy import broad_location, mask_text
+    from replay_comprehend import aws_client, build as build_comprehend
 
 
 KEEP = (
@@ -21,20 +22,25 @@ KEEP = (
     "req_islead", "req_type_id", "req_type", "req_priority_id", "req_priority",
     "req_status_id", "req_status", "iscalamity", "to_public",
 )
-TEXT = ("req_subj", "req_desc")
+FREE_TEXT_FIELDS = {"req_subj", "req_desc"}
 DATES = ("submission_date", "serviced_date", "last_updated_at")
 DROP = (
     "req_id", "creator_id", "beneficiary_id", "lead_volunteer_id", "created_loc",
     "req_doc_link", "audio_req_desc", "deletion_reason",
 )
-OUTPUT_COLUMNS = (*KEEP, *TEXT, "req_loc", *DATES)
-INPUT_COLUMNS = {*OUTPUT_COLUMNS, *DROP}
+INPUT_COLUMNS = {*KEEP, *FREE_TEXT_FIELDS, "req_loc", *DATES, *DROP}
+CONFIG = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf-8"))
 BACKUP_PREFIX = "backup/requests/"
 RULES_VERSION = "v1"
 
 
-def deidentify(archive, compressed, comprehend, places):
+def deidentify(archive, compressed, comprehend, places, *, config=None):
     """Apply the stakeholder rules to one Task 8 backup file."""
+    config = CONFIG if config is None else config
+    text_columns = config["text_columns"]
+    if len(text_columns) != len(set(text_columns)) or not FREE_TEXT_FIELDS.issuperset(text_columns):
+        raise ValueError("Invalid free-text columns in archive config")
+    ignored_types = frozenset(config["ignored_entity_types"])
     data = gzip.decompress(archive) if compressed else archive
     rows = csv.DictReader(io.StringIO(data.decode("utf-8"), newline=""), strict=True)
     header = rows.fieldnames or []
@@ -43,7 +49,7 @@ def deidentify(archive, compressed, comprehend, places):
 
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\r\n")
-    writer.writerow(OUTPUT_COLUMNS)
+    writer.writerow((*KEEP, *text_columns, "req_loc", *DATES))
 
     @cache
     def location(point):
@@ -51,7 +57,7 @@ def deidentify(archive, compressed, comprehend, places):
 
     @cache
     def redact(text, names):
-        return mask_text(text, comprehend, names)
+        return mask_text(text, comprehend, names, ignored_types)
 
     for row in rows:
         if None in row or None in row.values():
@@ -60,7 +66,7 @@ def deidentify(archive, compressed, comprehend, places):
         broad_names = frozenset(label.casefold() for label in (region, country) if label)
         writer.writerow([
             *(row[column] for column in KEEP),
-            *(redact(row[column], broad_names) for column in TEXT),
+            *(redact(row[column], broad_names) for column in text_columns),
             region or country,
             *(row[column][:10] for column in DATES),
         ])
@@ -70,6 +76,8 @@ def deidentify(archive, compressed, comprehend, places):
 
 def process_records(records, s3, backup_bucket, stakeholder_bucket, comprehend, places):
     """Read Task 8 objects and write their transformed copies to a separate bucket."""
+    from botocore.exceptions import ClientError
+
     if backup_bucket == stakeholder_bucket:
         raise ValueError("The backup and stakeholder buckets must be different")
 
@@ -104,7 +112,7 @@ def lambda_handler(event, context):
         return {"processed": 0}
     records = event["Records"]
     process_records(
-        records, boto3.client("s3"), os.environ["BACKUP_BUCKET"],
-        os.environ["STAKEHOLDER_BUCKET"], boto3.client("comprehend"), boto3.client("geo-places"),
+        records, aws_client("s3"), os.environ["BACKUP_BUCKET"],
+        os.environ["STAKEHOLDER_BUCKET"], build_comprehend(), aws_client("geo-places"),
     )
     return {"processed": len(records)}
