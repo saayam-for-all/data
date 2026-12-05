@@ -16,5 +16,8 @@ spec:
       - name: flask-app
         image: samirtalkal/flask-app:latest
         imagePullPolicy: Always
+        env:
+        - name: FLASK_DEBUG
+          value: "0"
         ports:
         - containerPort: 5000
