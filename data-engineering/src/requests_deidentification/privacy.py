@@ -1,24 +1,18 @@
 import re
 
+if __package__:
+    from .comprehend_pii import comprehend_spans
+    from .detectors import detect_layered, redact
+else:
+    from comprehend_pii import comprehend_spans
+    from detectors import detect_layered, redact
+
 
 POINT = re.compile(r"POINT\(([^\s]+) ([^\s]+)\)")
-SPANISH = re.compile(r"\b(?:me llamo|mi nombre|necesito|ayuda con|mi hij[oa]|vivo en)\b", re.I)
-PII_PATTERNS = re.compile(
-    r"[\w.+%-]+@[\w.-]+\.[a-z]{2,}"
-    r"|\b[\w.-]+\s+(?:\[at\]|\(at\)|at)\s+[\w.-]+\s+(?:\[dot\]|\(dot\)|dot)\s+[a-z]{2,}\b"
-    r"|(?<!\w)(?:\+\d{1,3}[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}(?!\d)"
-    r"|(?<!\w)\+(?:\d[ .-]?){7,14}\d(?!\d)"
-    r"|\b\d{3}-\d{2}-\d{4}\b"
-    r"|\b(?:zero|one|two|three|four|five|six|seven|eight|nine)"
-    r"(?:[ ,.-]+(?:zero|one|two|three|four|five|six|seven|eight|nine)){6,}\b"
-    r"|\b(?:P\.?\s*O\.?\s+Box\s+\d+|\d{1,6}\s+(?:[\w'’-]+\s+){1,4}?"
-    r"(?:street|st|avenue|ave|lane|ln|drive|dr|road|rd|boulevard|blvd|court|ct|way)\b"
-    r"(?:\.?,?\s+(?:(?:apt|unit|suite)\.?\s+#?|#)[\w-]+)?)"
-    r"|\bPOINT\(\s*-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s*\)"
-    r"|(?<![\w.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])"
-    r"|\b(?:dob|date of birth|born on|fecha de nacimiento)\s*(?:is\s+|[:=]\s*)?"
-    r"(?P<birth_date>\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}|[a-z]+\s+\d{1,2},?\s+\d{4})",
-    re.IGNORECASE,
+FROM_CUE = re.compile(r"\bfrom\s+$", re.I)
+EXACT_COORDINATES = re.compile(
+    r"\bPOINT\(\s*-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s*\)"
+    r"|(?<![\w.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])", re.I,
 )
 
 
@@ -42,31 +36,30 @@ def broad_location(value, places):
     return address.get("Region", {}).get("Name", ""), address.get("Country", {}).get("Name", "")
 
 
-def mask_text(text, comprehend, broad_names):
+def mask_text(text, comprehend, broad_names, ignored_types):
     """Mask detected spans while retaining the surrounding request text."""
     if not text.strip():
         return text
 
-    spans = [match.span(match.lastgroup or 0) for match in PII_PATTERNS.finditer(text)]
-    language = "es" if SPANISH.search(text) else "en"
-    for entity in comprehend.detect_pii_entities(Text=text, LanguageCode=language)["Entities"]:
-        start, end = entity["BeginOffset"], entity["EndOffset"]
-        if not 0 <= start < end <= len(text):
-            raise ValueError("Invalid PII offsets")
-        kind = entity["Type"]
-        if kind in {"DATE_TIME", "AGE"}:
+    service_spans = comprehend_spans(text, comprehend)
+    broad_addresses = {
+        (start, end) for start, end, kind in service_spans
+        if kind == "ADDRESS" and text[start:end].strip().casefold() in broad_names
+    }
+    service_names = [(start, end) for start, end, kind in service_spans if kind == "NAME"]
+    local_spans = []
+    for start, end, kind in detect_layered(text):
+        if (kind == "NAME" and (start, end) in broad_addresses and FROM_CUE.search(text[:start])
+                and not any(left < end and start < right for left, right in service_names)):
             continue
-        if kind == "ADDRESS" and text[start:end].strip().casefold() in broad_names:
+        local_spans.append((start, end, kind))
+    local_spans.extend((*match.span(), "ADDRESS") for match in EXACT_COORDINATES.finditer(text))
+    spans = list(local_spans)
+    for start, end, kind in service_spans:
+        if kind in ignored_types:
             continue
-        spans.append((start, end))
-
-    merged = []
-    for start, end in sorted(spans):
-        if merged and start < merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
-        else:
-            merged.append((start, end))
-
-    for start, end in reversed(merged):
-        text = text[:start] + "[REDACTED]" + text[end:]
-    return text
+        if kind == "ADDRESS" and (start, end) in broad_addresses:
+            continue
+        if not any(left <= start and end <= right for left, right, _ in local_spans):
+            spans.append((start, end, kind))
+    return redact(text, spans)
