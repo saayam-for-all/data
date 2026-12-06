@@ -82,5 +82,5 @@ def translate_request_content():
     return jsonify(response), 200
 
 # Run the application
-if __name__ in "main":
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run(debug=False)
