@@ -63,9 +63,10 @@ def normalize_org_type(value):
 def parse_filters(body):
     country = body.get("country")
     org_type = body.get("organization_type")
-    if ((country is not None and not isinstance(country, str))
-            or (org_type is not None and not isinstance(org_type, str))):
-        raise BadRequestError("country and organization_type must be text")
+    if country is not None and not isinstance(country, str):
+        raise BadRequestError("country must be a string")
+    if org_type is not None and not isinstance(org_type, str):
+        raise BadRequestError("organization_type must be a string")
     country = normalize_country(country) if not is_blank(country) else None
     org_type = normalize_org_type(org_type) if not is_blank(org_type) else "all"
     if org_type != "all" and org_type not in ORGANIZATION_TYPES:
