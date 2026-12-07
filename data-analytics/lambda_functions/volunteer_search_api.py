@@ -28,7 +28,8 @@ Configuration (environment variables):
     DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
                       used instead of SSM when DB_HOST is set (local PostgreSQL)
     CALLER_ID_CLAIMS  authorizer claims that hold the caller's user_id, in
-                      order (default "user_id,custom:user_id,sub")
+                      order (default "user_id,custom:user_id"; there is no
+                      fallback to sub)
 
 Privacy: only the columns named in the data-loading section are read, and the
 search text, contact details, user ids and tokens are never logged or printed.
@@ -56,7 +57,7 @@ PLACEHOLDER_CAT_ID = "0.0.0.0.0"        # GENERAL_CATEGORY is not a real cause
 PLACEHOLDER_CAT_NAME = "GENERAL_CATEGORY"
 RATING_STARS = {"POOR": 1, "BELOW_AVERAGE": 2, "AVERAGE": 3, "GOOD": 4, "EXCELLENT": 5}
 MIN_NAME_CHARS = 3
-MIN_PHONE_DIGITS = 7
+MIN_PHONE_DIGITS = 10
 PHONE_MATCH_DIGITS = 10                 # numbers are compared on their last 10 digits
 
 EXACT, PARTIAL = 0, 1                   # match quality; exact matches sort first
@@ -64,7 +65,7 @@ EXACT, PARTIAL = 0, 1                   # match quality; exact matches sort firs
 DEFAULT_SCHEMA = "virginia_dev_saayam_rdbms"
 DEFAULT_SSM_PARAMETER = "/dev/saayam/db/Virginia/Analytics/user"
 DEFAULT_SSM_REGION = "us-east-1"
-DEFAULT_CALLER_ID_CLAIMS = "user_id,custom:user_id,sub"
+DEFAULT_CALLER_ID_CLAIMS = "user_id,custom:user_id"
 DEFAULT_MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_data")
 
 HEADERS = {
@@ -75,19 +76,19 @@ HEADERS = {
 }
 
 MESSAGES = {
-    "empty_body": "Request body is empty",
+    "empty_body": "Request body is required",
     "invalid_json": "Request body must be valid JSON",
     "not_object": "Request body must be a JSON object",
     "request_id_required": "request_id is required",
     "request_id_text": "request_id must be text",
     "request_not_found": "Request not found",
-    "search_field_invalid": "search_field must be name, email or phone",
+    "search_field_invalid": "search_field must be one of: name, email, phone",
     "query_required": "query is required",
     "query_text": "query must be text",
-    "name_too_short": f"A name search needs at least {MIN_NAME_CHARS} characters",
+    "name_too_short": f"Name query must be at least {MIN_NAME_CHARS} characters",
     "email_invalid": "An email search needs a valid email address",
-    "phone_too_short": f"A phone search needs at least {MIN_PHONE_DIGITS} digits",
-    "caller": "Missing or invalid caller",
+    "phone_too_short": f"Phone query must contain at least {MIN_PHONE_DIGITS} digits",
+    "caller": "Authentication required",
     "not_lead": "Only the lead volunteer for this request can search for volunteers",
     "internal": "Internal server error",
 }
@@ -167,14 +168,20 @@ def prepare_name_query(query: str) -> str:
 
 
 def match_name(volunteer: dict, term: str) -> Optional[int]:
-    """Match the start of full_name, first_name or last_name."""
+    """Match the start of full_name, first_name or last_name.
+
+    Exact only when the whole full_name equals the query. A first-name or
+    last-name match on its own, or a full_name that only starts with the
+    query, is a partial match.
+    """
+    full_name = _clean_text(volunteer.get("full_name"))
+    if full_name is not None and _normalize_name(full_name) == term:
+        return EXACT
     names = [
         _normalize_name(text)
         for text in (_clean_text(volunteer.get(key)) for key in ("full_name", "first_name", "last_name"))
         if text is not None
     ]
-    if term in names:
-        return EXACT
     if any(name.startswith(term) for name in names):
         return PARTIAL
     return None
@@ -200,30 +207,25 @@ def match_email(volunteer: dict, term: str) -> Optional[int]:
 
 
 def prepare_phone_query(query: str) -> str:
-    """Phone: digits only, at least 7 of them."""
+    """Phone: digits only, at least 10 of them; returns the last 10 digits."""
     digits = _digits(query)
     if len(digits) < MIN_PHONE_DIGITS:
         raise ApiError(400, MESSAGES["phone_too_short"])
-    return digits
+    return digits[-PHONE_MATCH_DIGITS:]
 
 
 def match_phone(volunteer: dict, term: str) -> Optional[int]:
-    """Match when the stored digits end with the query digits (or their last 10).
+    """Match when the last 10 digits of the stored number equal the query's last 10.
 
-    Exact when the two numbers agree on every digit both have and that covers
-    at least the last 10 digits, so a country code missing on either side is
-    still exact. A shorter ending (7 to 9 digits), or the same last 10 digits
-    under a different country code, is a partial match.
+    Formatting and any country code are ignored, so "(763) 502-6781" and
+    "+1 763 502 6781" find the same volunteer. A stored number with fewer
+    than 10 digits never matches.
     """
     stored = _clean_text(volunteer.get("primary_phone_number"))
     digits = _digits(stored) if stored is not None else ""
-    if not digits:
-        return None
-    if not (digits.endswith(term) or digits.endswith(term[-PHONE_MATCH_DIGITS:])):
-        return None
-    shorter, longer = sorted((digits, term), key=len)
-    whole_number = len(shorter) >= PHONE_MATCH_DIGITS and longer.endswith(shorter)
-    return EXACT if digits == term or whole_number else PARTIAL
+    if len(digits) >= PHONE_MATCH_DIGITS and digits[-PHONE_MATCH_DIGITS:] == term:
+        return EXACT
+    return None
 
 
 @dataclass(frozen=True)
@@ -273,8 +275,9 @@ def get_caller_id(event) -> str:
     """The caller's user_id from the API Gateway authorizer; 401 when missing or invalid.
 
     Looks in the Cognito authorizer claims (REST API), the JWT authorizer claims
-    (HTTP API) and a Lambda authorizer context. The body is never trusted for
-    identity.
+    (HTTP API) and a Lambda authorizer context. Only the user_id claims in
+    CALLER_ID_CLAIMS count; a token without one gets a 401 even if it has a sub.
+    The body is never trusted for identity.
     """
     context = event.get("requestContext") if isinstance(event, dict) else None
     authorizer = context.get("authorizer") if isinstance(context, dict) else None
