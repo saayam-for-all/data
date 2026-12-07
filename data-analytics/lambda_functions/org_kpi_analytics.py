@@ -1,7 +1,7 @@
 """Organization dashboard KPIs from CSVs in the adjacent mock_data directory.
 
 Without custom dates, return 7D, 30D, 1Y and All. A complete custom
-start_date/end_date pair returns only Custom. Dates are inclusive and UTC; a custom start must precede its end.
+start_date/end_date pair returns only Custom. Dates are inclusive and UTC; a custom start may equal its end.
 """
 
 import csv
@@ -23,6 +23,7 @@ HEADERS = {
 }
 TRUE_VALUES = {"true", "t", "1", "yes"}
 ORGANIZATION_TYPES = {"non_profit", "for_profit"}
+DATE_ERROR = "Invalid date format or start_date after end_date"
 
 
 class BadRequestError(ValueError):
@@ -69,28 +70,29 @@ def parse_filters(body):
     org_type = normalize_org_type(org_type) if not is_blank(org_type) else "all"
     if org_type != "all" and org_type not in ORGANIZATION_TYPES:
         raise BadRequestError("organization_type must be non_profit, for_profit or ALL")
-    return country, (None if org_type == "all" else org_type)
+    return (None if country == "ALL" else country), (None if org_type == "all" else org_type)
 
 
-def parse_date(value, field):
+def parse_date(value):
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise BadRequestError(f"{field} must be a date in YYYY-MM-DD format")
+        raise BadRequestError(DATE_ERROR)
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise BadRequestError(f"{field} is not a real calendar date") from None
+        raise BadRequestError(DATE_ERROR) from None
 
 
 def parse_date_pair(body):
     start, end = body.get("start_date"), body.get("end_date")
-    if "start_date" not in body and "end_date" not in body:
+    start_blank = start is None or start == ""
+    end_blank = end is None or end == ""
+    if start_blank and end_blank:
         return None
-    if "start_date" not in body or "end_date" not in body or is_blank(start) or is_blank(end):
-        raise BadRequestError("start_date and end_date must be sent together")
-    start = parse_date(start, "start_date")
-    end = parse_date(end, "end_date")
-    if start >= end:
-        raise BadRequestError("start_date must be before end_date")
+    if start_blank or end_blank:
+        raise BadRequestError(DATE_ERROR)
+    start, end = parse_date(start), parse_date(end)
+    if start > end:
+        raise BadRequestError(DATE_ERROR)
     return start, end
 
 
