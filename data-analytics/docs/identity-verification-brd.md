@@ -1,409 +1,443 @@
-# Identity Verification for Volunteer Onboarding
+# Identity verification for volunteer onboarding
 
 ## 1. Document control
 
 | Field | Value |
 |---|---|
-| Document | Business requirements and vendor evaluation |
-| Author | Unmesh Achar |
-| Date | 2026-11-22 |
-| Version | 0.1 |
-| Status | Draft for leadership review |
-| Reviewers | Saayam leadership, engineering lead, privacy/security reviewer, and legal counsel |
-| Source issue | [saayam-for-all/data #694](https://github.com/saayam-for-all/data/issues/694) |
+| Title | Identity verification for volunteer onboarding: BRD and vendor evaluation |
+| Issue | [SAAYAM #694](https://github.com/saayam-for-all/data/issues/694) |
+| Authors | Unmesh Achar (Unmesh30) |
+| Date | 2026-12-07 |
+| Version | 0.2 |
+| Status | Draft for review |
+| Reviewers | Sahil, Sana, Monika |
+| Scope of work done | Public sources only. No vendor accounts, vendor contact, real IDs, personal data, or credentials used. |
 
-Facts in this document are linked to public sources and were checked on 2026-11-22 unless stated otherwise. Conclusions labelled **Assessment** or **Recommendation** are the author's judgment. Prices exclude taxes, foreign-exchange charges, implementation labor, and any negotiated nonprofit discount.
+**Reading guide.** Fact identifies sourced evidence (source IDs and access dates in §17.1). Estimate identifies a calculation. Judgment identifies an assessment. Proposed identifies a new requirement, policy, or target.
 
-## 2. Executive summary
+## 2. Executive summary (same as the separate Decision Brief)
 
-Saayam needs to establish that a volunteer is the person shown on a genuine government ID before promotion. It also wants to identify relevant criminal-history or pending-case risks. These are different capabilities: identity-verification vendors authenticate documents and compare a live face, while background-screening providers query jurisdiction-dependent records. AML watchlists, sanctions, politically exposed persons (PEP), and adverse-media searches are not substitutes for criminal-record checks.
+### Problem
 
-**Recommendation (judgment):** pilot **Didit** for primary identity verification plus AML/watchlist screening, subject to security, privacy, and legal review. Its public documentation reports coverage of 220+ countries/territories and 14,000+ ID types; it offers document verification, passive liveness, face match, hosted/API/SDK integration, webhooks, and a sandbox ([Didit overview](https://help.didit.me/getting-started/what-is-didit), [coverage](https://help.didit.me/documents-coverage/supported-documents-and-countries)). Its public list price is unusually favorable for Saayam's expected volumes: the first 500 monthly checks are free separately for core modules, a completed core KYC flow is $0.33 after the allowance, and AML screening is $0.20 per screening ([free plan](https://help.didit.me/getting-started/free-plan), [billable actions](https://help.didit.me/billing-credits/what-counts-as-billable)). Under the assumptions in Section 12, estimated monthly cost is **$20 at 100**, **$100 at 500**, and **$365 at 1,000** volunteers. Configure the shortest justified retention period; Didit's published policy says retention is customer-configurable but may otherwise default to indefinite outside specified regions ([privacy policy](https://didit.me/terms/privacy-policy/)).
+Saayam needs to confirm a volunteer’s identity before promotion. Manual review still needs a consistent way to verify IDs and refer eligible roles for lawful criminal screening.
 
-The **runner-up is Veriff**. It has similarly broad published coverage and transparent self-service pricing, and its PEP/sanctions/watchlist add-on is documented, but the estimated combined cost is $144, $720, and $1,440 at the same volumes ([pricing](https://www.veriff.com/pricing), [coverage](https://www.veriff.com/supported-countries)). **Stripe Identity** remains the low-integration-risk alternative because Saayam already has a Stripe account, but its public price is $1.50 per completed document-and-selfie verification, it reports 100+ supported countries, and its Identity documentation does not advertise criminal-record or AML/watchlist screening ([Stripe Identity](https://stripe.com/identity)).
+### Recommendation
 
-For criminal records, add **Checkr or a country-specific equivalent only after counsel approves each country, purpose, consent flow, and decision policy**. Checkr advertises international checks in 200+ countries, but available data and legal permission vary by country ([international screening](https://checkr.com/legal/international), [international FAQ](https://help.checkr.com/s/article/26097812887319-FAQs-about-international-non-US-background-checks)). Its published U.S. Basic package is $29.99 per report before pass-through fees, making it far more expensive than identity verification ([package comparison](https://checkr.com/resources/articles/backgroundchecks-com-vs-checkr)). Do not automatically reject a volunteer from an AML match, arrest, pending case, or adverse-media result; route potential matches to trained review and provide a correction/appeal path.
+| Job | Recommended | Runner-up |
+|---|---|---|
+| Identity | Didit for ID, live selfie and face match | Veriff |
+| Criminal screening | Checkr Essential for approved U.S. safeguarding roles | Authorized local provider |
 
-**Decision needed:** approve a 50-person, sandbox-first Didit pilot and legal/privacy diligence; approve Veriff as the fallback; and decide whether Saayam has a documented, role-specific need for criminal-record screening that justifies a separate, jurisdiction-gated project.
+Didit has the lowest modeled identity cost. Checkr Essential adds county searches for eligible roles.
+
+**Before launch.** Confirm document coverage, approve the screening policy, and sign off privacy, retention and deletion.
+
+### Estimated monthly cost (USD, list prices)
+
+| Applicants | Identity | Criminal screening at 10% | Total |
+|---|---|---|---|
+| 100 | $33 | $599.90 | $632.90 |
+| 500 | $165 | $2,999.50 | $3,164.50 |
+| 1,000 | $330 | $5,999.00 | $6,329.00 |
+
+The 10% U.S. screening share is an assumption. Costs exclude court fees, tax, retries and staff time.
+
+### Top three risks
+
+| Risk | Mitigation |
+|---|---|
+| Records unavailable or incomplete | Approve sources by country and role. |
+| Sensitive identity data retained too long | Set limits and test deletion. |
+| False match or excluded applicant | Offer assisted review and correction. |
+
+### Decision needed
+
+- ☐ Approve a Didit sandbox pilot using synthetic data.
+- ☐ Send the U.S. safeguarding screening proposal to counsel for review.
+- ☐ Review a proposed $3,500 monthly vendor ceiling at 500 applicants.
+- ☐ Name the legal and privacy owner.
+
+### Decision record
+
+| Decision | Owner | Date | Notes |
+|---|---|---|---|
+| Pending | Leadership | TBD | Sandbox scope and budget |
+
+**Next step.** Product confirms the country and role mix within one week of approval.
 
 ## 3. Business context and problem statement
 
-Saayam is a nonprofit platform that connects people who need help with volunteers ([project README](../../README.md)). The issue states that promotion to volunteer currently requires identity assurance and that an initial manual process is planned before work is delegated to an external provider ([issue #694](https://github.com/saayam-for-all/data/issues/694)). The desired control must support volunteers from many countries and different government-issued documents.
+**Why verification is needed.** Saayam matches people seeking help with volunteers. The issue calls for identity assurance before promotion. Product should confirm which requester details and actions each volunteer role can access. (S1, S2)
 
-**Working assumption:** no production-grade, automated identity-verification workflow exists today. A reviewer would inspect uploaded material manually, with inconsistent access to document expertise and official record sources.
+**Phase 1.** The issue describes a manual first phase and delegation to an external company. The present intake channel, completed volume, review time, storage and decision ownership are unconfirmed. This analysis uses planning scenarios. (S1)
 
-**Cost of doing nothing (judgment):** fake or stolen identities can enter the volunteer pool; manual reviews may be inconsistent, slow, difficult to audit, and privacy-invasive; raw ID images may be retained unnecessarily; country coverage will depend on reviewer familiarity; and an unstructured criminal-record decision could create discrimination, due-process, and data-protection risk.
+**Cost of doing nothing (Judgment).** Inconsistent review makes impersonation harder to detect. Handling documents manually adds work and can expand access to sensitive data. Applying criminal checks without a defined policy also creates inconsistent eligibility decisions.
 
 ## 4. Objectives and success criteria
 
-The targets below are proposed pilot targets, not vendor claims. Leadership should reset them after measuring the first 50 consented test participants.
+Targets are **Proposed**. Measure on approved pilot data and report denominators and exceptions.
 
-| Objective | Proposed success measure | Why this target |
-|---|---|---|
-| Establish identity | At least 95% of supported, good-quality pilot submissions receive a conclusive identity result without manual document inspection | Allows a small exception queue while testing real device/document variability |
-| Fast experience | Median participant completion under 5 minutes; 90% of automated results reach Saayam within 2 minutes after capture | Keeps onboarding usable while allowing network and vendor processing time |
-| Broad practical coverage | 100% of the top countries and document types representing at least 95% of Saayam's prior-year volunteer demand are supported before launch | Demand-weighted coverage is more meaningful than a vendor's country count |
-| Control cost | Primary identity plus AML/watchlist average at or below $0.60 per completed volunteer at 1,000/month, excluding criminal records | Provides headroom above the $0.365 Didit planning estimate |
-| Protect privacy | Saayam stores no raw ID/selfie; 100% of sessions have recorded notice/consent version and retention outcome | Minimizes exposure of sensitive data |
-| Operate fairly | 100% of non-clear, watchlist, and background results receive human review; 100% of adverse decisions have a reason and correction path | Prevents opaque automated promotion decisions |
-| Integrate reliably | 99% of vendor callbacks processed once within 5 minutes in pilot; duplicates produce no duplicate state change | Makes webhook behavior measurable and safe |
-| Limit abandonment | Fewer than 15% of started sessions abandon for reasons other than explicit withdrawal | Surfaces usability, device, language, and accessibility problems |
+| # | Objective | Measure | Target | Reason |
+|---|---|---|---|---|
+| O-1 | Identity turnaround | Median upload to automated result | ≤5 min | Reduce waiting |
+| O-2 | Exception turnaround | Flagged cases resolved within two business days | ≥90% | Keep queue manageable |
+| O-3 | Identity cost | Vendor spend per completed identity check, including billed retries | ≤$1.50 | Protect budget |
+| O-4 | Coverage | Prior-year applications represented by confirmed country/document pairs | ≥95% | Prioritize real demand |
+| O-5 | Completion | Started cases finished on first attempt or assisted retry | ≥85% | Surface accessibility gaps |
+| O-6 | Human review | Failed, unclear or flagged results referred | 100% | Keep decisions accountable |
+| O-7 | Screening availability | Enabled role/country pairs with a documented lawful source | 100% | Block unauthorized searches |
+| O-8 | Privacy | Cases with versioned notice and required permissions recorded | 100% | Substantiate lawful use |
 
 ## 5. Scope
 
-### In scope
-
-- Business requirements for government-ID authenticity, live selfie/liveness, face match, AML/watchlist screening, and separately gated criminal-background screening.
-- Evaluation of six identity vendors and one optional background-screening layer.
-- Public list-price modeling at 100, 500, and 1,000 completed volunteers per month.
-- Target process, integration pattern, privacy/legal controls, pilot measures, and leadership decisions.
-
-### Out of scope
-
-- Building or deploying the integration, changing the volunteer data model, or defining production infrastructure.
-- Final rules for volunteer promotion, role-based screening depth, or automatic disqualification criteria.
-- Vendor account creation, sales contact, contract negotiation, production credentialing, or processing real IDs in a demo.
-- Legal advice, a final DPIA, penetration testing, or a full vendor security assessment.
-- Guaranteeing access to criminal records or pending cases in every country.
+| In scope | Out of scope |
+|---|---|
+| Government ID authenticity, live selfie, liveness and face match | Building or deploying the integration |
+| Separate watchlist and criminal-screening assessment | Defining final volunteer promotion or disqualification rules |
+| Coverage, costs, integration fit, privacy and pilot criteria | Vendor accounts, sales contact or real ID testing |
+| Assisted review and data lifecycle requirements | Legal advice or production authorization |
 
 ## 6. Stakeholders and users
 
-| Stakeholder/user | Need from the solution |
-|---|---|
-| Volunteer applicant | Clear purpose and consent, accessible/mobile capture, supported documents/language, status visibility, data rights, and a correction path |
-| Reviewer/admin | A small exception queue, reason codes, evidence provenance, audit history, and no unnecessary access to raw biometric/ID data |
-| Saayam leadership | A defensible risk/cost decision, country coverage, measurable outcomes, and an exit path if the pilot fails |
-| Engineering | Hosted or SDK flow, stable API, signed webhooks, sandbox, idempotency, minimal stored fields, monitoring, and deletion support |
-| Privacy/security reviewer | Data map, subprocessor/hosting facts, retention/deletion controls, security evidence, incident terms, and least-privilege access |
-| Legal counsel | Country-by-country lawful basis, consent language, biometric and criminal-data restrictions, notice/adverse-action process, and contract/DPA terms |
-| Support/appeals team | A documented escalation, correction, and re-verification process with response SLAs |
+| Stakeholder | Role in the process | What they need |
+|---|---|---|
+| Volunteer applicant | Provides ID or uses assisted path | Clear notice, accessible capture, status and correction |
+| Reviewer or admin | Resolves flags and records decisions | Minimal evidence, policy, escalation and audit history |
+| Leadership | Approves provider, policy and budget | Tradeoffs, costs and a go/no-go decision |
+| Engineering | Validates the proposed design | Documented APIs, sandbox and verifiable results |
+| Legal and privacy owner | Approves basis, contracts and retention | Role/country rules, data flows and deletion evidence |
 
-## 7. Current process
+## 7. Current and target process
 
-The issue describes the first phase as manual and says the work will later be delegated to an external company ([issue #694](https://github.com/saayam-for-all/data/issues/694)). The presumed current path is: applicant uploads a document; a Saayam reviewer visually inspects it; the reviewer records a result; leadership or an admin makes the promotion decision. This description must be confirmed because the repository does not document an operating verification workflow.
+**Current process (Assumption).** An applicant supplies an ID. A reviewer or external processor inspects it. A Saayam admin applies the promotion policy. Ownership and handoffs need confirmation. (S1)
 
-Manual visual inspection alone cannot consistently validate security features, face presence, or worldwide criminal records. It also encourages Saayam to receive and retain raw documents, which should be avoided where a vendor-hosted capture can return a minimal result.
+**Target process (Proposed).**
 
-## 8. Target process
-
-The existing repository documents a React web client and mobile app calling AWS API Gateway and Python Lambda with Postgres behind the service ([knowledge transfer](../../data-engineering/KNOWLEDGE_TRANSFER.md)). Volunteers generally do not have AWS access, so integration development should use mocks and the vendor sandbox until a team lead deploys it ([contributing guide](../../data-engineering/CONTRIBUTING.md)).
-
-```mermaid
-flowchart TD
-    A[Volunteer starts promotion] --> B[Show purpose, privacy notice, consent, and non-biometric fallback]
-    B --> C[API Gateway calls Python Lambda]
-    C --> D[Create vendor verification session with opaque Saayam reference]
-    D --> E[Vendor-hosted web or mobile capture]
-    E --> F[Document authenticity + live selfie/liveness + face match]
-    F --> G[Signed vendor webhook to API Gateway/Lambda]
-    G --> H[Verify signature, deduplicate event, fetch result server-to-server]
-    H --> I[Store only status, reason code, provider reference, timestamps, consent version]
-    I --> J{Identity clear?}
-    J -- No / inconclusive --> K[Trained manual review and correction path]
-    J -- Yes --> L{Role and country legally approved for screening?}
-    L -- No --> N[Admin promotion decision]
-    L -- Yes --> M[Separate consent + Checkr/local authorized provider]
-    M --> O[Human review of possible record or watchlist match]
-    O --> N
-    K --> N
-    N --> P[Notify volunteer; retain minimum audit record; trigger vendor deletion per policy]
+```text
+Start → Notice and permission → Hosted ID upload / optional live selfie
+  ↓
+Authenticated identity result
+  ├─ Failed, unclear or inaccessible → Assisted review → Retry or defer
+  │                                        └─ Resolved → Continue
+  └─ Clear → Continue
+               ↓
+          Role and country screening gate
+               ├─ Not required → Record not required
+               ├─ Required and lawful → Separate permission → Search
+               └─ Required but unavailable → Approved alternative or defer
+               ↓
+          Human review → Approve, defer or decline with a reason
+               ↓
+          Notify applicant → Correction path → Scheduled deletion
 ```
 
-The vendor, not Saayam, should collect ID images and selfies wherever practical. A vendor result is one input to a human-governed promotion decision, not the decision itself.
+Store an opaque applicant reference, check type, country, status, vendor reference, timestamps, policy and reviewer decision. Use separate statuses for identity, watchlist and criminal results. Saayam’s proposed record excludes raw ID images, biometric data and full criminal reports.
 
-## 9. Business requirements
+## 8. Business requirements
 
-| ID | Priority | Requirement | Rationale | Acceptance criterion |
-|---|---|---|---|---|
-| BR-01 | Must | Authenticate supported government IDs and detect common tampering/forgery signals. | Core trust need. | In a sandbox/vendor test set, the provider returns pass, fail, or review with reason codes for every supported sample; Saayam does not rely on visual inspection for clear results. |
-| BR-02 | Must | Match the document portrait to a live camera capture with liveness/presence detection. | Reduces stolen-document and static-image attacks. | Hosted/SDK flow captures a live selfie or video, runs liveness and face match, and returns separate outcomes or explainable reason codes. |
-| BR-03 | Must | Support Saayam's demand-weighted countries and document types. | Volunteers are international. | Before launch, the provider supports the countries/documents covering at least 95% of the prior-year applicant mix and publishes or contractually confirms the list. |
-| BR-04 | Must | Keep identity, AML/watchlist, and criminal-record results distinct. | They answer different questions and have different legal limits. | The data model and reviewer UI use separate statuses; no AML hit is labelled a criminal record, and no country is shown as criminal-checked without an authorized source. |
-| BR-05 | Must | Integrate programmatically with React/mobile, API Gateway, Python Lambda, and Postgres. | Fits the documented Saayam stack. | A sandbox proof creates a session server-side, completes a hosted/mobile flow, validates a signed webhook, fetches the result, and stores only the approved minimal fields. |
-| BR-06 | Must | Meet the approved cost ceiling and expose all billable events. | Saayam is cost-sensitive. | Finance can reproduce monthly cost from completed checks, module charges, minimums, retries, monitoring, storage, and pass-through fees; pilot alerts at 80% and 100% of budget. |
-| BR-07 | Must | **Proposed:** minimize, secure, and delete identity/biometric data. | IDs and facial templates are high-impact data. | DPA, data-flow map, encryption, access controls, subprocessor/region list, breach terms, retention schedule, deletion API/process, and evidence of deletion pass privacy/security review. |
-| BR-08 | Must | **Proposed:** obtain informed, versioned consent/notice and provide a lawful non-biometric exception path where required. | Consent and lawful basis vary by country and context. | Every session records notice version, timestamp, purpose, provider, retention, and withdrawal route; legal approves text and fallback before production. |
-| BR-09 | Must | **Proposed:** require human review and correction before adverse action. | Vendor matches can be wrong or incomplete. | No non-clear result automatically rejects a person; reviewers see reason/provenance, document a decision, and offer correction/re-verification. |
-| BR-10 | Must | **Proposed:** provide a sandbox without real personal data. | Safe testing is an explicit task rule. | Engineering can complete all expected states using synthetic/vendor samples with no production billing or real identity. |
-| BR-11 | Should | Support accessible, multilingual, mobile-first capture and recoverable sessions. | Reduces exclusion and abandonment. | Pilot measures completion by device/language; WCAG/accessibility evidence is reviewed; interrupted users can resume safely. |
-| BR-12 | Should | **Proposed:** produce auditable, observable, idempotent events. | Supports operations and dispute handling. | Signed events carry stable IDs/timestamps; duplicate or reordered webhooks do not corrupt state; dashboards expose failures and latency. |
-| BR-13 | Should | **Proposed:** support configurable country/role rules. | Screening availability and necessity differ. | Admin-approved policy enables only the minimum checks for a country and volunteer role, with effective dates and audit history. |
-| BR-14 | Could | **Proposed:** support NFC/e-passport reading and reusable verification. | Can improve assurance or reduce repeat friction. | Capability can be enabled without making unsupported devices ineligible; benefit and incremental cost are measured before adoption. |
+| ID | Priority | Requirement | Rationale | Acceptance criterion | Origin |
+|---|---|---|---|---|---|
+| BR-01 | Must | Verify government ID authenticity | Identity assurance | Synthetic valid and invalid samples produce distinct outcome/reason codes. | Issue |
+| BR-02 | Must | Screen criminal history and pending cases where lawful, separately from identity | Safeguarding | Enabled pairs name the source and scope, track conviction and unresolved case separately where reportable, and distinguish unavailable from clear. | Issue |
+| BR-03 | Must | Keep total cost as low as possible | Nonprofit budget | Reproduce the 100/500/1,000 estimates with billable units, minimums, retries and pass-through fees. | Issue |
+| BR-04 | Must | Support actual countries and uploaded document types | Access | Confirm country × document pairs for ≥95% of applicant volume before rollout. | Issue |
+| BR-05 | Must | Fit API Gateway, Python Lambda, Postgres and web/mobile | Platform fit | Sandbox proves session initiation, trusted result and one minimal state write. | Issue |
+| BR-06 | Should | Match a live selfie to the document with liveness | Impersonation risk | Run presence and face-match checks in the proposed flow and route failures to assisted review. | Issue |
+| BR-07 | Must | Record notice and required permission before checks | Privacy | Save notice version, purpose and timestamp before initiation; obtain separate screening authorization where required. | Proposed |
+| BR-08 | Must | Route failed, unclear and flagged results to humans | Fair review | Review queue and correction path tested; flags cannot automatically decline promotion. | Proposed |
+| BR-09 | Must | Minimize, restrict and delete sensitive data | Limit exposure | Review DPA, regions, access and backups; verify deletion and zero raw capture in Saayam storage and logs. | Proposed |
+| BR-10 | Must | Provide a test environment with synthetic data | Safe testing | Exercise pass/fail/review without live billing or real applicant data. | Proposed |
+| BR-11 | Should | Authenticate results before updating status | Trusted state | Reject unauthenticated results and handle duplicate and out-of-order delivery. | Proposed |
+| BR-12 | Should | Provide mobile-friendly and assisted capture | Accessibility | Test keyboard/device use and alternative path, measure completion against O-5. | Proposed |
+| BR-13 | Should | Keep an audit record of each decision | Accountability | Reviewer, reason, source and policy version are attributable for each disposition. | Proposed |
+| BR-14 | Should | Separate watchlists from criminal sources | Interpretable outcomes | Enable watchlists only for a documented purpose and label matches as separate, reviewable signals. | Proposed |
 
-## 10. Market overview and shortlist
+## 9. Market overview and shortlist
 
-The shortlist was built from providers with public product, coverage, integration, and pricing documentation where available. The issue-required vendors—Stripe Identity, Didit, and ID.me—are included. Veriff, Persona, and Sumsub add well-documented global identity/AML alternatives. Checkr is evaluated separately because it is a background-screening service rather than a like-for-like identity-verification replacement.
+**Method.** Reviewed first-party product, coverage, price, integration and privacy sources. Inclusion required either an issue-named provider, a documented global identity offering, or a distinct criminal-record route. No vendor contact or accounts. (S1, S4–S29)
 
-### Capability coverage matrix (facts)
-
-Legend: **Yes** = explicitly documented; **Add-on** = separately priced/module; **No public evidence** = not found in the reviewed product documentation; **Varies** = country/package dependent.
-
-| Provider | Document authenticity | Live selfie/liveness + face match | AML/watchlist/PEP | Criminal records/pending cases | Published reach | Sources |
-|---|---:|---:|---:|---:|---|---|
-| Didit | Yes | Yes | Add-on | No public evidence | 220+ countries/territories; 14,000+ ID types | [overview](https://help.didit.me/getting-started/what-is-didit), [coverage](https://help.didit.me/documents-coverage/supported-documents-and-countries), [AML](https://help.didit.me/aml-screening/how-aml-screening-works) |
-| Veriff | Yes | Yes | Add-on | No public evidence | 230+ countries/territories; 12,500+ documents | [pricing](https://www.veriff.com/pricing), [coverage](https://www.veriff.com/supported-countries), [liveness](https://devdocs.veriff.com/docs/presence-verification), [watchlist API](https://devdocs.veriff.com/v1-api/apidocs/v1sessionsidwatchlist-screening-1) |
-| Persona | Yes | Yes | Yes; plan/module dependent | No public evidence | Government-ID checks in 200+ countries/territories | [verification types](https://docs.withpersona.com/verification-types), [country coverage](https://help.withpersona.com/articles/5vXD7S7pQCq8Q9Z4RztxLw/), [product capabilities](https://help.withpersona.com/articles/2zTxJpHEHx8vc0WSf9H5DA/) |
-| Sumsub | Yes | Yes | Included in Compliance plan | No public evidence | 220+ countries/territories; 14,000+ ID types | [identity verification](https://docs.sumsub.com/docs/identity-verification), [pricing](https://sumsub.com/pricing/) |
-| Stripe Identity | Yes | Yes | No public evidence in Identity | No public evidence | 100+ countries | [product and pricing](https://stripe.com/identity), [Verification Sessions API](https://docs.stripe.com/api/identity/verification_sessions/retrieve) |
-| ID.me | Yes | Yes | No public evidence in reviewed business IDV docs | No public evidence | 230 countries/territories in supported-ID documentation | [business IDV](https://www.id.me/business/identity-verification), [supported legal IDs](https://docs.id.me/guides/learn-more/supported-legal-ids), [mobile SDK](https://docs.id.me/guides/mobile-sdk/overview) |
-| Checkr (separate layer) | Identity inputs vary by package/country; not primary live IDV | No public evidence as the core service | Global watchlist included in published U.S. Basic package | Yes; varies by country and package, and pending-case availability is not guaranteed | International checks advertised in 200+ countries | [U.S. packages](https://checkr.com/resources/articles/backgroundchecks-com-vs-checkr), [international checks](https://checkr.com/legal/international), [country/legal limits](https://help.checkr.com/s/article/26097812887319-FAQs-about-international-non-US-background-checks) |
-
-**Assessment:** none of the reviewed primary identity vendors publicly promises both global document/liveness verification and global criminal/pending-case coverage. A layered design is required if leadership confirms a lawful need for criminal screening.
-
-## 11. Weighted vendor evaluation
-
-Weights reflect Saayam's stated trust, coverage, low-cost, and integration priorities. Identity assurance receives 25% because a low-cost result is useless if it cannot establish document/face authenticity. Coverage and cost each receive 20% because Saayam is international and nonprofit. Integration receives 15%. Privacy/compliance controls and non-criminal screening breadth receive 10% each. Scores are 1 (weak/unknown) to 5 (strong), based only on reviewed public evidence; an unknown price is penalized rather than assumed favorable.
-
-| Provider | Identity assurance 25% | Coverage 20% | Cost 20% | Integration 15% | Privacy/compliance controls 10% | AML/watchlist breadth 10% | Weighted /100 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Didit | 4 | 5 | 5 | 4 | 3 | 4 | **86** |
-| Veriff | 5 | 5 | 3 | 4 | 4 | 4 | **85** |
-| Persona | 5 | 5 | 2 | 4 | 5 | 4 | **83** |
-| Sumsub | 5 | 5 | 2 | 4 | 4 | 4 | **81** |
-| Stripe Identity | 5 | 4 | 3 | 5 | 4 | 1 | **78** |
-| ID.me | 5 | 4 | 1 | 3 | 3 | 1 | **62** |
-
-**Assessment:** the one-point difference between Didit and Veriff is not proof of superior accuracy. Didit wins this model because of published price; Veriff is effectively tied on capability and has clearer self-service packaging. A pilot, security review, and negotiated terms can change the scores.
-
-### Provider profiles
-
-#### Didit
-
-- **Facts:** hosted links/QR, API/SDK, webhooks or polling, sandbox, core identity modules, and AML screening are documented ([overview](https://help.didit.me/getting-started/what-is-didit), [AML](https://help.didit.me/aml-screening/how-aml-screening-works)). Core modules have separate monthly free allowances and transparent overages ([free plan](https://help.didit.me/getting-started/free-plan)).
-- **Assessment:** best public-price/coverage fit and strongest pilot candidate. The surprising risk is retention: configure it explicitly rather than accepting the published default ([privacy policy](https://didit.me/terms/privacy-policy/)). Security and corporate/vendor stability require diligence before production.
-
-#### Veriff
-
-- **Facts:** self-service tiers include document/biometric verification, liveness, hosted flow, API, webhooks, and sandbox; PEP/sanctions/watchlist is a published add-on ([pricing](https://www.veriff.com/pricing)).
-- **Assessment:** clearest runner-up and a strong choice if leadership values mature packaging and transparent screening add-ons more than the price difference.
-
-#### Persona
-
-- **Facts:** supports hosted, embedded, iOS, Android, and React Native flows; API results and webhooks are documented ([inquiries](https://docs.withpersona.com/2026-09-29/inquiries), [API introduction](https://docs.withpersona.com/api-introduction)). Essential starts at $250/month with an annual commitment and usage rules expressed in services ([pricing](https://withpersona.com/pricing), [billing details](https://help.withpersona.com/articles/6oZbzp7jb7AWGClF5vpY3K/)).
-- **Assessment:** flexible and privacy-capable, but plan/module complexity and a 12-month minimum reduce its fit for an initial low-volume nonprofit pilot.
-
-#### Sumsub
-
-- **Facts:** identity verification includes document, face/liveness, SDK/API, sandbox, and global coverage; its Compliance tier adds AML and ongoing monitoring ([identity verification](https://docs.sumsub.com/docs/identity-verification), [pricing](https://sumsub.com/pricing/)). Webhooks are documented ([webhooks](https://docs.sumsub.com/docs/user-verification-webhooks)).
-- **Assessment:** broad all-in-one compliance product, but monthly minimums and higher list cost are difficult to justify before Saayam proves volume and need.
-
-#### Stripe Identity
-
-- **Facts:** hosted/mobile document and selfie verification supports 100+ countries and 53 languages; public price is $1.50 per completed document-and-selfie verification and the first 50 are free ([Stripe Identity](https://stripe.com/identity)). Verification Sessions and identity events/webhooks are documented ([sessions API](https://docs.stripe.com/api/identity/verification_sessions/retrieve), [events API](https://docs.stripe.com/api/events/retrieve)).
-- **Assessment:** lowest integration/account-friction option because Saayam already has Stripe. It is a practical fallback when engineering simplicity outweighs country reach and screening breadth.
-
-#### ID.me
-
-- **Facts:** business identity verification includes physical-ID and selfie/liveness capabilities; OAuth/OIDC hosted integration, API services, mobile SDKs, and a sandbox-to-production process are documented ([business IDV](https://www.id.me/business/identity-verification), [OAuth](https://docs.id.me/guides/o-auth-2-0/integration), [services API](https://docs.id.me/apis/services-api/overview), [production launch](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production)). Business pricing was not public in the reviewed pages.
-- **Assessment:** credible identity assurance and strong U.S. government positioning, but unknown price, consultant-led production enablement, and no public criminal/AML feature in the reviewed IDV docs make it a weaker first pilot.
-
-#### Checkr (separate background layer)
-
-- **Facts:** U.S. packages combine identity inputs, national/county/federal criminal sources, sex-offender and global-watchlist checks depending on tier; pass-through fees can apply ([package comparison](https://checkr.com/resources/articles/backgroundchecks-com-vs-checkr)). API, staging, and webhooks are documented, with production credentialing required ([API getting started](https://docs.checkr.com/apis/getting-started)). International availability and permissible checks vary by country ([international FAQ](https://help.checkr.com/s/article/26097812887319-FAQs-about-international-non-US-background-checks)).
-- **Assessment:** use only as a separate, legally gated service for roles where a documented risk assessment justifies it. It is not a substitute for live document/face verification.
-
-## 12. Cost analysis
-
-### Identity plus AML/watchlist planning estimate
-
-All values are monthly U.S. dollars at completed-verification volumes and use public list prices. They are calculations, not quotes.
-
-| Provider/scenario | Public pricing assumption | 100 | 500 | 1,000 | Important exclusions/hidden costs |
-|---|---|---:|---:|---:|---|
-| Didit core KYC + AML | First 500/month free for each core module; full core KYC $0.33 beyond allowance; AML $0.20 from first use ([free plan](https://help.didit.me/getting-started/free-plan), [billing](https://help.didit.me/billing-credits/what-counts-as-billable)) | **$20** | **$100** | **$365** | Active liveness, NFC, database checks, monitoring, repeated completed modules, taxes, and negotiated terms may add cost |
-| Veriff Essential + PEP/sanctions | $0.80 identity + $0.64 screening per completed verification; $49 minimum ([pricing](https://www.veriff.com/pricing)) | **$144** | **$720** | **$1,440** | Ongoing monitoring $0.09; longer retention $0.30; taxes and retries outside published assumptions |
-| Stripe document + selfie | $1.50 per completed verification; steady-state estimate excludes the one-time/introductory first 50 free ([pricing](https://stripe.com/identity)) | **$150** | **$750** | **$1,500** | Identity only; separate AML/background provider and its integration are additional |
-| Sumsub Compliance | $1.85 per verification with $299 monthly minimum ([pricing](https://sumsub.com/pricing/)) | **$299** | **$925** | **$1,850** | Extra modules, country-specific databases, taxes, and contract terms |
-| Persona Essential identity-only planning case | $250/month annual minimum includes 500 services; $1.50/additional service; assume government ID + selfie consume two services/applicant ([pricing](https://withpersona.com/pricing), [billing details](https://help.withpersona.com/articles/6oZbzp7jb7AWGClF5vpY3K/)) | **$250** | **$1,000** | **$2,500** | Assumption must be confirmed; watchlist/report modules and higher plans may be **contact sales**; 12-month commitment |
-| ID.me | **Contact sales**; no public business price found in reviewed sources | **Contact sales** | **Contact sales** | **Contact sales** | Implementation/production enablement and contract minimums unknown |
-
-Didit arithmetic: at 1,000, the first 500 core flows are free, the next 500 × $0.33 = $165, and 1,000 AML screens × $0.20 = $200, totaling $365. Veriff arithmetic is volume × ($0.80 + $0.64). Persona is deliberately conservative and must be validated with the vendor without creating an account or contacting sales until a maintainer approves.
-
-### Optional criminal-background layer
-
-Checkr's September 2026 comparison publishes a $29.99 U.S. Basic package including SSN trace, sex-offender registry, global watchlist, and national criminal search; county, federal, state, international, and pass-through charges vary ([package comparison](https://checkr.com/resources/articles/backgroundchecks-com-vs-checkr)). At that list price, the base estimate is **$2,999 at 100**, **$14,995 at 500**, and **$29,990 at 1,000**. This must not be treated as a worldwide quote or proof that pending cases are returned.
-
-### Manual comparison
-
-For planning only, assume 30 minutes of reviewer time at a fully loaded $30/hour, or **$15 per applicant**: $1,500 at 100, $7,500 at 500, and $15,000 at 1,000. This internal assumption excludes training, secure storage, management, legal review, court/database fees, rework, and the fact that a general reviewer cannot reliably authenticate every country's security features. The comparison supports automating identity verification; it does not show that unrestricted background screening is cost-effective or lawful.
-
-## 13. Integration and technical fit
-
-Saayam's documented stack is React web plus mobile, API Gateway, Python Lambda, and Postgres ([knowledge transfer](../../data-engineering/KNOWLEDGE_TRANSFER.md)). The preferred pattern for every vendor is server-created, single-use hosted sessions; signed callbacks to API Gateway/Lambda; server-side result retrieval; and minimal Postgres state. Never put secret keys in React/mobile or store raw ID/selfie files in Saayam.
-
-| Provider | Flow and result path | Sandbox/test | Fit/effort assessment |
+| # | Provider | Job | Why shortlisted |
 |---|---|---|---|
-| Didit | Hosted link/QR or SDK; API creates session; webhook or polling returns result ([overview](https://help.didit.me/getting-started/what-is-didit)) | Documented sandbox; sandbox actions unbilled ([billing](https://help.didit.me/billing-credits/what-counts-as-billable)) | **Low–Medium:** direct API/webhook fit; validate Python examples, signature handling, retry semantics, and deletion API |
-| Veriff | Hosted page or web/native SDK; session API; decision webhook ([pricing](https://www.veriff.com/pricing), [liveness docs](https://devdocs.veriff.com/docs/presence-verification)) | Sandbox and 50-session/15-day trial documented in pricing | **Low–Medium:** clear hosted/API pattern; add separate watchlist result handling |
-| Persona | Hosted, embedded, iOS/Android/React Native; API; inquiry webhooks ([inquiries](https://docs.withpersona.com/2026-09-29/inquiries)) | Sandbox and 60-day/50-service trial documented ([billing details](https://help.withpersona.com/articles/6oZbzp7jb7AWGClF5vpY3K/)) | **Medium:** strong fit but templates, workflows, services, and report modules increase configuration/testing |
-| Sumsub | Web/mobile SDK or API; applicant/level model; review-result webhooks ([identity verification](https://docs.sumsub.com/docs/identity-verification), [webhooks](https://docs.sumsub.com/docs/user-verification-webhooks)) | Sandbox and 14-day/50-check trial documented in pricing | **Medium:** broad platform; more policy/module configuration than the pilot needs |
-| Stripe Identity | Stripe-hosted modal/redirect; Lambda creates VerificationSession; identity events/webhooks; retrieve result server-side ([sessions API](https://docs.stripe.com/api/identity/verification_sessions/retrieve), [events](https://docs.stripe.com/api/events/retrieve)) | Test mode documented through Stripe's Identity integration resources | **Low:** existing Stripe account and familiar event model; add a second provider for screening |
-| ID.me | Hosted OAuth/OIDC, services API, or mobile SDK; production activation follows review ([OAuth](https://docs.id.me/guides/o-auth-2-0/integration), [mobile SDK](https://docs.id.me/guides/mobile-sdk/overview), [launch](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production)) | Sandbox documented | **High:** production enablement/consultant coordination and price/contract uncertainty |
-| Checkr | Separate invitation/candidate workflow after identity; API/staging; result/status webhooks ([API getting started](https://docs.checkr.com/apis/getting-started)) | Staging documented; production requires credentialing | **High:** legal notices, authorization, country/role gating, adjudication, adverse-action workflow, and pass-through fees |
+| 1 | Stripe Identity | Identity | Issue-named and existing Stripe account (S1, S4) |
+| 2 | Didit | Identity and optional watchlist | Issue-named, modular pricing and broad coverage (S7–S10) |
+| 3 | ID.me | Identity | Issue-named, country/document catalog and mobile SDK (S12–S14) |
+| 4 | Veriff | Identity and optional watchlist | Published self-serve prices and country catalog (S15, S16) |
+| 5 | Persona | Identity and watchlist reports | Flexible workflows and public entry plan (S18–S20) |
+| 6 | Sumsub | Identity and watchlist | Public compliance package and API/SDK (S23, S24) |
+| 7 | Checkr | Criminal screening and watchlist | Published U.S. packages and volunteer use case (S26, S27) |
 
-Common controls: authenticate callbacks, allow-list event types, preserve the raw event ID only as necessary, process idempotently, fetch authoritative state server-side, encrypt minimal records, restrict reviewer access, log policy version, and run deletion/reconciliation jobs.
+## 10. Vendor evaluation
 
-## 14. Compliance, privacy, and legal considerations
+**Judgment.** Didit leads the identity shortlist on modeled cost and fit, with Veriff one point behind. Checkr is evaluated as a separate criminal screening component. Use §10.2’s gates before choosing any provider.
 
-This section identifies review topics and is not legal advice.
+### 10.1 What each provider covers
 
-- **Biometrics and lawful basis:** facial recognition used to uniquely identify a person is special-category biometric data under UK GDPR guidance; a lawful basis plus an Article 9 condition is needed ([ICO biometric guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/biometric-data-guidance-biometric-recognition/biometric-recognition/)). High-risk or special-category processing may require a DPIA ([ICO special-category rules](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/special-category-data/what-are-the-rules-on-special-category-data/)). Legal must assess GDPR/UK GDPR, state biometric laws, and local equivalents for each launch country.
-- **Consent and choice:** show purpose, data fields, vendor, sharing, retention, automated/human use, withdrawal/deletion route, and consequences before capture. Where consent is the basis, it must be freely given and a meaningful non-biometric exception may be necessary; ICO guidance notes that biometric processing must be necessary and proportionate when another basis is used ([lawful biometric processing](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/biometric-data-guidance-biometric-recognition/how-do-we-process-biometric-data-lawfully/)).
-- **Criminal-offence data:** UK GDPR Article 10 processing requires a lawful basis and additional authorization/safeguards; comprehensive registers are tightly controlled ([ICO criminal-offence data rules](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/criminal-offence-data/what-are-the-rules-on-criminal-offence-data/)). Country availability is not permission to use the data.
-- **U.S. background reports:** if a third-party report is used in a covered employment decision, FTC guidance requires standalone notice, written permission, certification, and pre-/post-adverse-action steps under FCRA ([FTC employer guidance](https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know)). Counsel must determine application to volunteers and state/local laws rather than assuming volunteer status is exempt.
-- **Fairness:** EEOC guidance warns that blanket exclusion of everyone with a criminal record is generally not job-related and consistent with business necessity under Title VII absent a legal mandate ([EEOC Q&A](https://www.eeoc.gov/laws/guidance/questions-and-answers-about-eeocs-enforcement-guidance-consideration-arrest-and)). Saayam should assess role relevance, nature/gravity, time elapsed, evidence of rehabilitation, and corrections with counsel.
-- **Pending cases and adverse media:** they are not convictions. Never equate a name match, allegation, arrest, pending case, sanctions similarity, or adverse-media result with guilt. Require identity resolution, source/country context, trained review, and appeal.
-- **Storage and retention:** prefer vendor-hosted capture and store only status, provider reference, reason category, timestamps, consent/policy version, reviewer decision, and deletion state. Contract for the shortest defensible vendor retention, verified deletion, approved regions/subprocessors, and incident notice. Stripe publishes approximate retention of one year for biometric data and seven years for non-biometric verification data, subject to controls and legal needs ([Stripe FAQ](https://support.stripe.com/questions/stripe-identity-faq?locale=en-GB)); Didit documents configurable retention but a potentially indefinite default outside specified regions ([Didit privacy policy](https://didit.me/terms/privacy-policy/)). These differences require counsel review.
-- **Cross-border transfers and data rights:** document controller/processor roles, hosting regions, subprocessors, transfer mechanism, access/correction/deletion response, and how Saayam propagates a request to every provider.
-- **Security:** require current independent assurance reports/certifications, encryption, key management, RBAC, audit logs, tenant isolation, vulnerability/incident processes, and contract remedies. Marketing claims alone are insufficient.
+| Provider | ID check | Live selfie + match | Watchlist | Criminal records | Claimed country reach |
+|---|---|---|---|---|---|
+| Stripe | Yes | Yes | No evidence | No evidence | 100+ (S4–S6) |
+| Didit | Yes | Yes | Add-on | No evidence | 220+ (S7–S10) |
+| ID.me | Yes | Yes | No evidence | No evidence | U.S. and 230 other countries/territories for legal IDs (S12–S14) |
+| Veriff | Yes | Yes | Add-on | No evidence | 230+ (S15–S17) |
+| Persona | Yes | Yes | Plan/report dependent | No evidence | 200+ (S18–S22) |
+| Sumsub | Yes | Yes | Compliance plan | No evidence | 220+ (S23–S25) |
+| Checkr | Limited by package | No evidence for comparable live capture | Included in U.S. tier | Partial, scope varies | 200+ markets for international offerings; criminal sources vary (S26–S29) |
 
-## 15. Risks, assumptions, dependencies, and constraints
+**Requirement coverage matrix (Judgment from public evidence).** Y = documented capability. P = partial, paid option, or local validation pending. V = acceptance depends on Saayam workflow or contract verification. U = no evidence or price unknown. “Y” describes a feature, and final acceptance remains a pilot/contract decision. Source bundle applies to all cells in its row.
 
-| Type | Item | Likelihood | Impact | Mitigation/owner |
-|---|---|---:|---:|---|
-| Risk | Vendor accepts a fake/stolen document or spoofed face | Medium | High | Layer document+liveness+face signals; risk-based manual review; synthetic/adversarial pilot tests; Security owner |
-| Risk | Valid volunteer fails because of device, document, skin tone, disability, or language | Medium | High | Measure completion/outcomes by lawful cohorts; accessible fallback; human review; UX/Privacy owners |
-| Risk | Watchlist/name false positive is treated as criminal proof | Medium | High | Separate statuses; match-resolution training; no automatic rejection; appeal; Legal/Operations owners |
-| Risk | Criminal check is unavailable, prohibited, stale, or incomplete in a country | High | High | Country matrix approved by counsel; disclose limits; do not show “clear” when no authorized search occurred |
-| Risk | Excessive retention or cross-border transfer exposes IDs/biometrics | Medium | High | Hosted capture, minimal Saayam storage, DPA/DPIA, explicit retention, deletion test, regional review |
-| Risk | Public price changes or module/retry charges exceed budget | Medium | Medium | Pilot budget cap, billing-event reconciliation, alerts, quote before production, exit clause |
-| Risk | Vendor outage/webhook duplication blocks onboarding or corrupts state | Medium | Medium | Idempotency, retries/backoff, polling reconciliation, queue/manual fallback, status page/SLA review |
-| Risk | Provider lock-in | Medium | Medium | Vendor-neutral statuses, adapter boundary, opaque internal reference, export/deletion clauses |
-| Risk | Raw PII or secrets leak through logs/client code | Low–Medium | High | Secret manager, server-side calls, log redaction, least privilege, code/security review |
-| Assumption | 100/500/1,000 are completed monthly verifications, not attempts | — | Medium | Confirm funnel and vendor billing unit before budget approval |
-| Assumption | Top country/document demand is available or can be measured | — | High | Produce a privacy-safe aggregate before final selection |
-| Dependency | Legal, privacy, and security reviewers are available | — | High | Name owners and block production until written sign-off |
-| Dependency | Maintainer performs AWS deployment/credential setup | — | Medium | Use mocks/sandbox locally; follow repository contribution model |
-| Constraint | Public sources and sandbox only; no real identity data, Saayam account creation, or sales contact | — | High | Use synthetic/vendor samples; get maintainer approval before commercial contact |
+| Provider / sources | BR-01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Stripe S4–S6, S32–S34 | Y | U | P | P | Y | Y | V | V | V | Y | Y | V | V | U |
+| Didit S7–S11, S31 | Y | U | Y | P | Y | Y | V | V | P | Y | Y | V | V | P |
+| ID.me S12–S14, S35 | Y | U | U | P | P | Y | V | V | V | Y | P | V | V | U |
+| Veriff S15–S17 | Y | U | Y | P | Y | Y | V | V | P | Y | Y | V | V | P |
+| Persona S18–S22 | Y | U | P | P | Y | Y | V | V | P | Y | Y | V | V | P |
+| Sumsub S23–S25, S36 | Y | U | P | P | Y | Y | V | V | P | Y | Y | V | V | P |
+| Checkr S26–S29, S37 | P | P | P | P | P | U | V | V | V | Y | Y | V | V | P |
 
-## 16. Recommendation
+### 10.2 Scores (judgment)
 
-**Recommendation (judgment):** select Didit for a time-boxed pilot of document authenticity, passive liveness, face match, and AML/watchlist screening. Configure hosted capture, EU or otherwise legally approved processing region, a maximum 30-day vendor retention for pilot artifacts unless counsel documents a shorter/longer necessity, signed/idempotent webhooks, and minimal Saayam records. Selection for production is conditional on DPA/DPIA approval, security evidence, documented deletion testing, acceptable accuracy/accessibility results, and confirmation of the public pricing assumptions.
+Template weights place 20 points each on document and criminal assurance because they address different trust needs. Coverage and cost each count 15. Presence and integration each count 10. Privacy and human review each count 5 because they also have separate launch gates. Scores are from 0 (no evidence) to 5 (strong documented fit); 3 is adequate. Points = score × weight ÷ 5. Scores judge public capabilities and operating fit. Accuracy, false matches and actual country coverage require validation.
 
-Use Checkr or another accredited local background provider only as a second, country- and role-gated phase. Leadership must first define which volunteer roles create enough risk to justify the check. Legal must approve the lawful purpose, source, notice/consent, adjudication, appeal, and retention for every country. Do not promise a global “no criminal history or pending cases” result.
+| What is scored | Wt. | Stripe | Didit | ID.me | Veriff | Persona | Sumsub | Checkr |
+|---|---|---|---|---|---|---|---|---|
+| Document authenticity | 20 | 4 | 4 | 4 | 4 | 4 | 4 | 2 |
+| Selfie, liveness, face match | 10 | 4 | 4 | 4 | 5 | 4 | 4 | 0 |
+| Criminal screening | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
+| Country/document reach | 15 | 3 | 5 | 5 | 5 | 4 | 5 | 3 |
+| Cost and price clarity | 15 | 4 | 5 | 1 | 4 | 2 | 3 | 2 |
+| API, callbacks and sandbox | 10 | 5 | 5 | 3 | 5 | 5 | 4 | 4 |
+| Privacy/security controls | 5 | 4 | 4 | 3 | 4 | 5 | 4 | 3 |
+| Human review/exceptions | 5 | 3 | 4 | 4 | 4 | 5 | 4 | 4 |
+| **Total / 100** | **100** | **62** | **72** | **55** | **71** | **62** | **64** | **54** |
 
-**Runner-up:** Veriff. Choose Veriff instead if Didit fails security/privacy diligence, pilot completion or accuracy targets, webhook/deletion testing, or commercial stability review. Choose Stripe Identity instead when fastest delivery and the existing Stripe relationship are more important than broader coverage, lower list price, and in-product AML screening.
+**Scoring rationale.** The stronger presence score reflects Veriff’s published presence documentation. Persona scores well on review and privacy for documented workflows and redaction. Didit scores best on cost and published pricing. Checkr alone receives criminal-screening points, with a deduction for jurisdiction and package gaps. A high identity score leaves the criminal requirement to a separate authorized route. (S7, S10–S11, S15, S17, S20–S22, S26–S29)
 
-## 17. Proposed pilot and next steps
+**Sensitivity.** Increasing cost weight to 30 and scaling other weights by 70/85 keeps Didit (76.9) and Veriff (72.6) first and second. Stripe (65.2) moves ahead of Sumsub (63.3) into third.
 
-1. Leadership approves the layered principle: identity assurance first; criminal screening only where separately justified and lawful.
-2. Product produces an aggregate table of applicant country, document type, device, and language demand; do not export applicant PII.
-3. Legal/privacy completes a DPIA/data map, defines the lawful basis and non-biometric fallback, and drafts notice/consent/correction text.
-4. Security reviews Didit's DPA, subprocessors/regions, independent assurance, retention/deletion, incident terms, authentication, and business continuity. A maintainer may then request a nonprofit quote; no account or sales contact occurs before approval.
-5. Engineering runs a sandbox proof with only vendor-provided or synthetic artifacts: create session, hosted capture, pass/fail/review, signed duplicate webhook, polling reconciliation, deletion, outage/retry, and cost-event tracking.
-6. After approvals, pilot with up to 50 consenting participants representing common countries/devices/documents; provide a manual/non-biometric path and no automatic adverse decision.
-7. Measure completion, median time, conclusive rate, manual-review rate, callback latency/duplication, abandonment reason, support tickets, effective cost, deletion completion, and correction/appeal count.
-8. Conduct a go/no-go review. Go only if Section 4 targets and legal/security conditions are met; otherwise test Veriff. Evaluate background screening as its own decision after role/country analysis.
+**Open launch gates.** ☐ Confirm actual country/document mix. ☐ Approve each role/country criminal route. ☐ Approve privacy, retention and deletion.
 
-## 18. Open questions for leadership
+### 10.3 Provider profiles
 
-1. Which volunteer roles, actions, or access levels create a documented need for identity, AML, or criminal screening?
-2. What are the last 12 months' applicant counts by country, document type, device, and language?
-3. Is a selfie/liveness check mandatory, and what equivalent path is offered to people unable or unwilling to use biometrics?
-4. Who is the controller/decision owner, who reviews exceptions, and what is the review/appeal SLA?
-5. What does “pending cases” mean, which countries permit access/use, and is considering allegations consistent with Saayam's mission and counsel's advice?
-6. What maximum per-approved-volunteer budget and monthly minimum can leadership accept?
-7. What retention is actually necessary for vendor artifacts and Saayam's audit record?
-8. Which processing regions and cross-border transfer mechanisms are acceptable?
-9. Does the existing Stripe account have Identity enabled, suitable legal entity details, and an approved billing owner?
-10. Who may contact vendors, accept terms, access dashboards, and authorize production credentials?
+| Provider | Strengths | Limits | Surprise and Saayam fit |
+|---|---|---|---|
+| Stripe | Hosted capture, test mode, public price (S4–S6) | Narrower reach, no records evidence, contract restriction (S4, S33) | Existing Stripe account helps engineering. Terms restrict employment eligibility use; require written confirmation for volunteer promotion (S1, S33). |
+| Didit | Broad documents, modular pricing, configurable retention (S7–S11) | No criminal sources found, credit conditional, paid optional modules (S7, S10) | The prior free-check model was replaced with $10 monthly credit. Best sandbox candidate (S7). |
+| ID.me | Legal ID catalog, hosted flow, mobile SDK (S12–S14) | No public quote, production activation, no reviewed criminal module (S12–S14) | ID coverage is broader than a U.S.-only assumption. Validate contracted flow and consent (S12–S14, S35). |
+| Veriff | Broad reach, published plan, documented signing (S15–S17) | Monthly minimum, watchlists extra, no criminal sources found (S15–S17) | Essential lists three-month retention and excludes API session deletion. Confirm a contractual deletion route (S15). |
+| Persona | Hosted/embedded/mobile, workflows, redaction (S18–S22) | Annual commitment, per-service overage, report packaging (S18–S20) | One applicant can consume several billable services. Strong alternative if case workflow is a priority (S18–S22). |
+| Sumsub | Global ID, liveness, signed callbacks (S23–S25, S36) | Monthly minimum, more configuration, AML costs more (S23–S25) | Compliance tier includes ongoing monitoring. Confirm whether Saayam needs it (S23). |
+| Checkr | U.S. county search, volunteer offering, API (S26–S29) | Pass-through fees, local gaps, credentialing (S26–S29, S37) | Basic is a limited national search. Consider Essential only for approved U.S. roles (S26, S27). |
 
-## 19. Appendix
+## 11. Cost analysis
 
-### A. Source register
+**Estimate.** At 500 applicants, the modeled Didit identity cost is $165. Screening 50 applicants using Checkr Essential starts at $2,999.50. Combined vendor spend starts at $3,164.50. Figures use gross USD list prices and one completed flow or report per screened applicant. The 10% share and a U.S.-only screening cohort are planning assumptions. (S7, S26)
 
-All sources below were checked on **2026-11-22**.
+### 11.1 Identity check: cost per month
 
-#### Saayam sources
+| Provider/plan | Price and unit | 100 | 500 | 1,000 | Cost drivers |
+|---|---|---|---|---|---|
+| Didit Free | $0.33 per core flow (S7) | $33 | $165 | $330 | Gross before conditional $10 credit. Four modules. |
+| Veriff Essential | $0.80 per verification (S15) | $80 | $400 | $800 | $49 monthly minimum. |
+| Stripe Identity | $1.50 per completed flow (S4) | $150 | $750 | $1,500 | Excludes introductory first 50; account terms apply. |
+| Sumsub Basic | $1.35 per verification (S23) | $149 | $675 | $1,350 | $149 monthly minimum. |
+| Persona Essential | $250/month; 500 services included, $1.50 per extra (S18) | $250 | $1,000 | $2,500 | Estimate assumes two services per applicant; annual term. |
+| ID.me business | Contact sales (S13) | Quote | Quote | Quote | Confirm minimums, rates and launch terms. |
 
-- [Issue #694: Product analysis—identity verification](https://github.com/saayam-for-all/data/issues/694)
-- [Repository README](../../README.md)
-- [Data engineering knowledge transfer](../../data-engineering/KNOWLEDGE_TRANSFER.md)
-- [Contribution guide](../../data-engineering/CONTRIBUTING.md)
+Formulas: Didit/Stripe = volume × unit price. Veriff/Sumsub = greater of monthly minimum and volume × unit price. Persona = $250 + $1.50 × max(0, 2 × volume − 500). Costs at 100/500/1,000 exclude trials. “Quote” means no public business estimate identified.
 
-#### Didit
+### 11.2 Criminal screening: cost per month (separate from identity)
 
-- [What is Didit?](https://help.didit.me/getting-started/what-is-didit)
-- [Free-plan allowance and overages](https://help.didit.me/getting-started/free-plan)
-- [What counts as billable](https://help.didit.me/billing-credits/what-counts-as-billable)
-- [AML screening](https://help.didit.me/aml-screening/how-aml-screening-works)
-- [Supported documents and countries](https://help.didit.me/documents-coverage/supported-documents-and-countries)
-- [Document coverage by country](https://help.didit.me/documents-coverage/document-coverage-by-country)
-- [Data protection approach](https://help.didit.me/data-privacy/how-didit-protects-data)
-- [Certifications and compliance claims](https://help.didit.me/data-privacy/certifications-and-compliance)
-- [Privacy policy](https://didit.me/terms/privacy-policy/)
+| Country, route | Price per check | What it covers | 100 | 500 | 1,000 |
+|---|---|---|---|---|---|
+| U.S., Checkr Basic | From $29.99 (S26) | Limited national search and registries | $2,999 | $14,995 | $29,990 |
+| U.S., Checkr Essential | From $59.99 (S26) | Adds county search; verify case scope and fees | $5,999 | $29,995 | $59,990 |
+| England/Wales, DBS | Basic £20; eligible Standard/Enhanced volunteers £0 DBS fee (S41, S42) | Estimates use Basic. Disclosure level and admin fees vary. | £2,000 | £10,000 | £20,000 |
+| Canada, local police/BC route | Local fees vary (S43) | Vulnerable sector eligibility depends on role | Quote | Quote | Quote |
+| Other countries | Contact sales/local authority (S28) | Document scope, source and legal permission | Quote | Quote | Quote |
 
-#### Veriff
+The country rows illustrate different routes. Saayam’s leading applicant countries are unknown. Pending proceedings may be reportable in specific U.S. state or county products where permitted. A completed search describes the records actually checked. (S26, S28, S44)
 
-- [Pricing and plans](https://www.veriff.com/pricing)
-- [Supported countries and documents](https://www.veriff.com/supported-countries)
-- [Presence/liveness verification](https://devdocs.veriff.com/docs/presence-verification)
-- [Watchlist-screening API](https://devdocs.veriff.com/v1-api/apidocs/v1sessionsidwatchlist-screening-1)
+### 11.3 Total for the recommended option
 
-#### Persona
+| Scenario | 100 | 500 | 1,000 |
+|---|---|---|---|
+| Didit identity only | $33 | $165 | $330 |
+| Criminal screening for 10% (assumed, Checkr Essential) | $599.90 | $2,999.50 | $5,999.00 |
+| Identity plus criminal screening for 10% | **$632.90** | **$3,164.50** | **$6,329.00** |
+| Identity plus criminal screening for 100% (sensitivity only) | $6,032.00 | $30,160.00 | $60,320.00 |
 
-- [Pricing](https://withpersona.com/pricing)
-- [Essential-plan billing details](https://help.withpersona.com/articles/6oZbzp7jb7AWGClF5vpY3K/)
-- [Government-ID country coverage](https://help.withpersona.com/articles/5vXD7S7pQCq8Q9Z4RztxLw/)
-- [Verification types](https://docs.withpersona.com/verification-types)
-- [Identity and screening capabilities](https://help.withpersona.com/articles/2zTxJpHEHx8vc0WSf9H5DA/)
-- [Selfie verification](https://help.withpersona.com/articles/1l0WTbR5UsfiggNDPWbnUp/)
-- [Inquiries and integration methods](https://docs.withpersona.com/2026-09-29/inquiries)
-- [API introduction](https://docs.withpersona.com/api-introduction)
-- [Hosted flow](https://docs.withpersona.com/hosted-flow)
-- [Privacy policy](https://withpersona.com/legal/privacy-policy)
+Formula: $0.33 × applicants + $59.99 × applicants screened. The proposed $3,500 ceiling at 500 applicants leaves $335.50 above the base estimate. Recheck case and court charges before enabling screening. (S7, S26)
 
-#### Sumsub
+### 11.4 What could raise the cost
 
-- [Pricing](https://sumsub.com/pricing/)
-- [Identity verification](https://docs.sumsub.com/docs/identity-verification)
-- [How identity verification works](https://docs.sumsub.com/docs/how-id-verification-works)
-- [User-verification webhooks](https://docs.sumsub.com/docs/user-verification-webhooks)
+- **Didit.** Completed retries and optional modules are billed. Adding watchlists for all applicants adds $20/$100/$200 at the three volumes. Default proposal excludes that add-on pending a documented use case. Eligible organizations may receive $10 monthly credit. (S7, S9, S10)
+- **Alternatives.** Veriff watchlists add $0.64/check, or $64/$320/$640, and extended retention costs another $0.30/check if chosen. Sumsub Compliance is $1.85/check with $299 monthly minimum, or $299/$925/$1,850 at modeled volumes. Persona reports can consume additional services. (S15, S18, S23)
+- **Unpriced.** Court access, international packages, support labor, local accommodation, taxes and exchange rates. Confirm fees and any nonprofit discount after maintainer authorization. (S26, S28)
 
-#### Stripe
+### 11.5 For comparison: manual review
 
-- [Stripe Identity product, coverage, and pricing](https://stripe.com/identity)
-- [Identity FAQ and retention](https://support.stripe.com/questions/stripe-identity-faq?locale=en-GB)
-- [Verification Sessions API](https://docs.stripe.com/api/identity/verification_sessions/retrieve)
-- [Events API](https://docs.stripe.com/api/events/retrieve)
+**Estimate.** 30 minutes × $30/hour = $15 per applicant, or $1,500/$7,500/$15,000 at 100/500/1,000. This assumes staff time, excludes court costs and secure storage, and measures review effort. Official records and liveness need separate capabilities.
 
-#### ID.me
+## 12. Integration and technical fit
 
-- [Business identity verification](https://www.id.me/business/identity-verification)
-- [Accepted IDs by country](https://help.id.me/hc/en-us/articles/44484601223447-Accepted-IDs-by-country-and-ID-type)
-- [Supported legal IDs](https://docs.id.me/guides/learn-more/supported-legal-ids)
-- [Services API overview](https://docs.id.me/apis/services-api/overview)
-- [Mobile SDK overview](https://docs.id.me/guides/mobile-sdk/overview)
-- [OAuth integration](https://docs.id.me/guides/o-auth-2-0/integration)
-- [Production launch process](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production)
-- [Biometric data policy](https://www.id.me/legal/biometric)
+Saayam’s repository documents React web/mobile clients, API Gateway, Python Lambda and Postgres. The issue says Saayam already has a Stripe account. A Lambda can start hosted capture, verify the provider’s result, and update minimal Postgres state. (S1, S3)
 
-#### Checkr and legal/regulatory
+| Provider | Capture / API and SDK | Result and authentication | Test | Fit / effort (Judgment) |
+|---|---|---|---|---|
+| Stripe (S4–S6, S34) | Hosted session; web/mobile support | Identity events; Stripe signature and API retrieval | Test mode | Low. Existing account reduces setup if terms allow. |
+| Didit (S8, S11) | Hosted link or SDK/API session | Signed webhook or authenticated retrieval | Sandbox | Low. Small hosted integration and vendor adapter. |
+| ID.me (S12–S14) | Hosted OAuth/OIDC; mobile SDK | Server token exchange and protected data retrieval; confirm optional events | Sandbox | High. Policy mapping and production activation. |
+| Veriff (S15–S17) | Hosted page / web and mobile SDK; session API | Decision callback with HMAC | Sandbox | Low. Direct fit with provider session model. |
+| Persona (S18–S22) | Hosted, embedded or mobile SDK with inquiry API | Signed inquiry webhooks and API | Sandbox | Medium. Template, reports and routing setup. |
+| Sumsub (S23–S25, S36) | Web/mobile SDK and applicant API | Signed review callback and API | Sandbox | Medium. Applicant levels and result mapping. |
+| Checkr (S26–S29, S37) | Separate candidate invitation and API | Signed report webhooks and authenticated retrieval | Staging | High. Credentialing, adjudication and role rules. |
 
-- [Checkr package comparison and U.S. list prices](https://checkr.com/resources/articles/backgroundchecks-com-vs-checkr)
-- [Checkr international screening](https://checkr.com/legal/international)
-- [Checkr international FAQ](https://help.checkr.com/s/article/26097812887319-FAQs-about-international-non-US-background-checks)
-- [Checkr API getting started](https://docs.checkr.com/apis/getting-started)
-- [FTC background-check guidance](https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know)
-- [EEOC criminal-record guidance Q&A](https://www.eeoc.gov/laws/guidance/questions-and-answers-about-eeocs-enforcement-guidance-consideration-arrest-and)
-- [ICO biometric-recognition guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/biometric-data-guidance-biometric-recognition/biometric-recognition/)
-- [ICO lawful biometric-processing guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/biometric-data-guidance-biometric-recognition/how-do-we-process-biometric-data-lawfully/)
-- [ICO special-category-data rules](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/special-category-data/what-are-the-rules-on-special-category-data/)
-- [ICO criminal-offence-data rules](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/criminal-offence-data/what-are-the-rules-on-criminal-offence-data/)
+**Common controls (Proposed).** Keep keys server-side and separate environments. Validate signatures, deduplicate events, reconcile delayed results and restrict logs. Use the provider’s authenticated status rather than a browser redirect to update the record. Log state transitions without storing raw identity evidence.
 
-### B. Glossary
+## 13. Compliance, privacy and legal considerations
 
-| Term | Meaning in this document |
+**Before any real applicant.** Counsel approves role/country scope, vendor terms, lawful basis, notices, transfers, access, deletion and dispute handling. An unresolved case or name match has different evidentiary weight from a conviction. Adjudication stays with trained reviewers.
+
+### 13.1 Rules and what Saayam must do
+
+| Topic | Rule or evidence (Fact) | Launch control (Proposed) |
+|---|---|---|
+| EU/UK biometrics | Unique identification engages special-category rules. Establish lawful basis and applicable condition; assess DPIA (S38, S39). | Counsel approves necessity and an accessible alternative. |
+| EU/UK criminal data | Article 10 requires official control or applicable legal authorization and safeguards (S38, S39). | Counsel records each country’s route and limits. |
+| U.S. third-party reports | FTC employment guidance describes notice, authorization and adverse-action rules for covered reports. EEOC guidance addresses discriminatory exclusion (S40, S45). | Counsel classifies volunteer roles and applicable federal/state/local duties. Provide correction and appeal. |
+| Illinois biometrics | BIPA §15 prescribes notice, release and retention/destruction requirements when applicable (S46). | Confirm applicability; obtain release and publish policy where required. |
+| England and Wales | DBS Standard/Enhanced checks require qualifying roles; Basic has a separate route (S41, S42). | Use a permitted route for each role and check provider/admin fees. |
+| Canada | Vulnerable sector checks require a qualifying position of trust or authority (S43). | Validate local police or BC route. |
+| Use-case restrictions | Stripe terms restrict eligibility use for employment and covered consumer reporting (S33). | Require written use-case clearance before production with any vendor. |
+| Unavailable sources | International access varies. In France, a B3 extract is requested by the individual or eligible legal representative (S28, S47). | Record unavailable, use authorized fallback or defer when the role requires the check. |
+
+### 13.2 Proposed data policy
+
+| Data | Saayam keeps it? | Provider / access | Proposed deletion |
+|---|---|---|---|
+| Status, reason, session ID and timestamps | Yes | Limited reviewers; role-based access | 90 days after decision or appeal closure |
+| Notice, required permission and review audit | Yes | Privacy owner and approved auditors | 12 months after decision or appeal closure |
+| Raw ID images and biometric artifacts | No | Contracted provider; verify access and backups | One month at Didit, sooner by deletion request where feasible |
+| Criminal report | Status only | Provider portal; designated reviewers only | Set per jurisdiction and dispute obligations before enabling |
+
+Didit documents EU default processing, configurable retention from one month and individual deletion. Confirm backup treatment, subprocessors, permitted data use and opt-out settings in the contract. Obtain deletion evidence and confirm how correction, access and withdrawal requests propagate. Any legally required hold or different retention needs written approval. (S10, S38, S39)
+
+## 14. Risks, assumptions, dependencies and constraints
+
+| # | Risk | Likelihood | Impact | Mitigation | Owner |
+|---|---|---|---|---|---|
+| R-1 | Criminal records unavailable or incomplete | High | High | Require role/country source map | Legal |
+| R-2 | Provider terms exclude use | Medium | High | Document permitted eligibility purpose | Legal |
+| R-3 | Screening blows through budget | Medium | High | Cap orders and reconcile fees | Finance |
+| R-4 | False watchlist or criminal match | Medium | High | Verify identity and allow correction | Ops |
+| R-5 | Countries/documents unsupported | Medium | High | Verify actual mix and assist | Product |
+| R-6 | Prices or credits change | Medium | Medium | Refresh prices before approval | Finance |
+| R-7 | Sensitive artifacts retained too long | Medium | High | Test deletion, limits and backups | Privacy |
+| R-8 | Valid applicant cannot complete capture | Medium | High | Accessibility and assisted route | Ops |
+| R-9 | Lost or duplicated status update | Medium | Medium | Handle duplicates and reconcile results | Engineering |
+
+**Assumptions.** Volumes, 10% U.S. screening, rate and manual timing are scenarios. No confirmed demand mix or observed baseline.
+
+**Dependencies.** Role and country mix, legal and privacy sign-off, budget, contract review, and maintainer approval before accounts or outreach.
+
+**Constraints.** Public information and authorized synthetic sandboxes. No real IDs, personal data, credentials or integration code in this deliverable.
+
+## 15. Recommendation
+
+| Job | Recommended | Runner-up | Why |
+|---|---|---|---|
+| Document, liveness, face match | Didit sandbox | Veriff sandbox | Didit has lowest modeled gross cost. Veriff is within one point and has clear plan details. |
+| Criminal screening | Checkr Essential for counsel-approved U.S. safeguarding roles | Authorized country/local route | County search supports a more targeted U.S. approach; role and country determine the route. |
+
+**Choose differently if** Didit misses coverage, deletion, commercial or usability gates. Test Veriff next. Consider Stripe only with documented use-case clearance and adequate country/document coverage. A proposed safeguarding scope for counsel to review is unsupervised work with minors or vulnerable adults. Defer any required screening where lawful coverage is unresolved. Before award, close all three gates in §10.2.
+
+## 16. Proposed next steps
+
+The sandbox checks process behavior with synthetic data. Measure real-world accuracy and accessibility in a separately approved live pilot.
+
+| # | Step | Owner | When | Result |
+|---|---|---|---|---|
+| 1 | Confirm country, role, document mix and budget | Product / Finance | Week 1 after approval | Demand and budget baseline |
+| 2 | Review use case, notice, retention and criminal sources | Legal / Privacy | Before live data | Written scope and gates |
+| 3 | Test Didit and Veriff with synthetic pass/fail, callback and deletion cases | Engineering | After sandbox authorization | Evidence of workflow and costs |
+| 4 | Run up to 50 consenting volunteers if separately approved | Product / Ops | After legal and privacy sign-off | Completion, review and appeal data |
+| 5 | Compare with §4, then select, switch or stop | Leadership | After pilot | Documented decision |
+
+## 17. Appendix
+
+### 17.1 Source register
+
+| ID | Source | URL | Date checked | Used for |
+|---|---|---|---|---|
+| S1 | Saayam issue | [Issue #694](https://github.com/saayam-for-all/data/issues/694) | 2026-12-07 | Scope |
+| S2 | Saayam README | [Repo README](https://github.com/saayam-for-all/data/blob/test/README.md) | 2026-12-07 | Platform purpose |
+| S3 | Saayam knowledge transfer | [Architecture](https://github.com/saayam-for-all/data/blob/test/data-engineering/KNOWLEDGE_TRANSFER.md) | 2026-12-07 | Stack |
+| S4 | Stripe Identity | [Product and price](https://stripe.com/en-us/identity) | 2026-12-07 | Features and pricing |
+| S5 | Stripe Identity integration | [Verification flow](https://docs.stripe.com/identity/verify-identity-documents) | 2026-12-07 | API and capture |
+| S6 | Stripe Identity | [Verification Session and test mode](https://docs.stripe.com/api/identity/verification_sessions/create) | 2026-12-07 | Sandbox |
+| S7 | Didit Free | [Price and credit](https://help.didit.me/getting-started/free-plan) | 2026-12-07 | Price and tiers |
+| S8 | Didit documentation | [Product overview](https://help.didit.me/getting-started/what-is-didit) | 2026-12-07 | Features and integration |
+| S9 | Didit documentation | [Coverage](https://help.didit.me/documents-coverage/supported-documents-and-countries) | 2026-12-07 | Countries and IDs |
+| S10 | Didit privacy/billing | [Data controls](https://help.didit.me/data-privacy/how-didit-protects-data), [Billable events](https://help.didit.me/billing-credits/what-counts-as-billable), [AML](https://help.didit.me/aml-screening/how-aml-screening-works) | 2026-12-07 | Retention, price, watchlists |
+| S11 | Didit integration | [Webhooks](https://help.didit.me/integration/webhooks-basics) | 2026-12-07 | Signed results |
+| S12 | ID.me developer docs | [Legal IDs](https://docs.id.me/guides/learn-more/supported-legal-ids), [Mobile SDK](https://docs.id.me/guides/mobile-sdk/overview) | 2026-12-07 | Reach and mobile |
+| S13 | ID.me business | [Identity platform](https://www.id.me/business/identity-verification) | 2026-12-07 | Commercial offering |
+| S14 | ID.me integration | [OAuth](https://docs.id.me/guides/o-auth-2-0/integration), [Production activation](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production) | 2026-12-07 | Results and sandbox |
+| S15 | Veriff | [Plans and pricing](https://www.veriff.com/pricing) | 2026-12-07 | Tier, retention and cost |
+| S16 | Veriff | [Country list](https://www.veriff.com/supported-countries) | 2026-12-07 | Coverage |
+| S17 | Veriff developer docs | [Presence](https://devdocs.veriff.com/docs/presence-verification), [Webhooks](https://devdocs.veriff.com/docs/webhooks-guide) | 2026-12-07 | Liveness and authentication |
+| S18 | Persona plan | [Billing details](https://help.withpersona.com/articles/6oZbzp7jb7AWGClF5vpY3K/) | 2026-12-07 | Units, minimum and test |
+| S19 | Persona help | [Country coverage](https://help.withpersona.com/articles/5vXD7S7pQCq8Q9Z4RztxLw/), [Identity and screening](https://help.withpersona.com/articles/2zTxJpHEHx8vc0WSf9H5DA/) | 2026-12-07 | Coverage and reports |
+| S20 | Persona developer docs | [Inquiries](https://docs.withpersona.com/2026-09-29/inquiries), [Workflows](https://docs.withpersona.com/2026-09-29/workflows) | 2026-12-07 | Hosted, mobile and decisions |
+| S21 | Persona developer docs | [Webhooks](https://docs.withpersona.com/quickstart-webhooks) | 2026-12-07 | Signed results |
+| S22 | Persona developer docs | [Redact an Inquiry](https://docs.withpersona.com/2026-09-29/api-reference/inquiries/redact-an-inquiry) | 2026-12-07 | Privacy controls |
+| S23 | Sumsub | [Plans and pricing](https://sumsub.com/pricing/) | 2026-12-07 | Basic, AML, minimum |
+| S24 | Sumsub docs | [Identity verification](https://docs.sumsub.com/docs/identity-verification) | 2026-12-07 | Documents, liveness, SDK |
+| S25 | Sumsub docs | [Result and deletion events](https://docs.sumsub.com/docs/user-verification-webhooks) | 2026-12-07 | Status and audit |
+| S26 | Checkr | [U.S. packages](https://checkr.com/pricing) | 2026-12-07 | Price and checks |
+| S27 | Checkr | [Volunteer screening](https://checkr.com/use-cases/volunteers) | 2026-12-07 | Use case |
+| S28 | Checkr | [International](https://checkr.com/legal/international), [Restrictions](https://help.checkr.com/s/article/26097812887319-FAQs-about-international-non-US-background-checks) | 2026-12-07 | Regional limits |
+| S29 | Checkr API | [Getting started](https://docs.checkr.com/apis/getting-started) | 2026-12-07 | Staging and credentials |
+| S30 | Maintainer | [Submission instructions and templates](https://github.com/saayam-for-all/data/issues/694#issuecomment-7334062918) | 2026-12-07 | Document structure |
+| S31 | Didit | [Plan pricing](https://didit.me/pricing/) | 2026-12-07 | Eligibility and optional pricing |
+| S32 | Stripe | [Identity data handling FAQ](https://support.stripe.com/questions/common-questions-about-stripe-identity) | 2026-12-07 | Consent and biometric handling |
+| S33 | Stripe | [Identity service terms](https://stripe.com/legal/ssa-service-terms) | 2026-12-07 | Use-case restriction |
+| S34 | Stripe developer docs | [Webhook signatures](https://docs.stripe.com/webhooks/signature) | 2026-12-07 | Callback authenticity |
+| S35 | ID.me | [Biometric policy](https://www.id.me/legal/biometric) | 2026-12-07 | Data terms |
+| S36 | Sumsub docs | [Webhook signature](https://docs.sumsub.com/docs/webhook-manager) | 2026-12-07 | Callback authenticity |
+| S37 | Checkr API | [Webhook signature](https://docs.checkr.com/apis/webhooks) | 2026-12-07 | Callback authenticity |
+| S38 | EUR-Lex | [GDPR Articles 6, 9, 10 and 35](https://eur-lex.europa.eu/eli/reg/2016/679/) | 2026-12-07 | EU legal framework |
+| S39 | ICO | [Biometrics](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/biometric-data-guidance-biometric-recognition/biometric-recognition/), [Criminal data](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/criminal-offence-data/what-are-the-rules-on-criminal-offence-data/) | 2026-12-07 | UK legal framework |
+| S40 | FTC | [Employer background checks](https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know) | 2026-12-07 | FCRA duties |
+| S41 | UK DBS | [Volunteer fees](https://www.gov.uk/government/publications/dbs-check-application-process-for-volunteers) | 2026-12-07 | Basic price |
+| S42 | UK DBS | [Eligibility and charges](https://www.gov.uk/guidance/dbs-check-requests-guidance-for-employers) | 2026-12-07 | Role thresholds |
+| S43 | RCMP | [Vulnerable sector checks](https://rcmp.ca/en/criminal-records/criminal-record-checks/vulnerable-sector-checks) | 2026-12-07 | Canadian route |
+| S44 | Checkr | [State criminal search](https://checkr.com/resources/articles/state-background-checks) | 2026-12-07 | Pending-case limits |
+| S45 | EEOC | [Arrest and conviction guidance](https://www.eeoc.gov/laws/guidance/questions-and-answers-about-eeocs-enforcement-guidance-consideration-arrest-and) | 2026-12-07 | Fair review |
+| S46 | Illinois General Assembly | [740 ILCS 14/15](https://www.ilga.gov/documents/legislation/ilcs/documents/074000140K15.htm) | 2026-12-07 | Illinois biometrics |
+| S47 | France Service Public | [Criminal record access](https://www.service-public.gouv.fr/particuliers/vosdroits/F14710?lang=en) | 2026-12-07 | Limits on third-party access |
+
+### 17.2 Glossary
+
+| Term | Meaning |
 |---|---|
-| Adverse action | A negative eligibility decision based partly or wholly on a background report; legal notice/correction duties may apply |
-| AML | Anti-money-laundering screening, commonly including sanctions, PEP, and watchlists; not a criminal-record check |
-| DPA | Data processing agreement between controller/customer and processor/vendor |
-| DPIA | Data protection impact assessment for high-risk personal-data processing |
-| Document authenticity | Automated/manual checks that an identity document is genuine and not materially altered |
-| FCRA | U.S. Fair Credit Reporting Act, which regulates covered consumer reports and their use |
-| Face match | Comparison of a live/selfie face to the portrait on an identity document |
-| Liveness/presence | Signals intended to show that capture involves a present person rather than a photo, replay, mask, or injection |
-| PEP | Politically exposed person; a risk-screening category, not proof of wrongdoing |
-| Pass-through fee | Third-party court, registry, or government fee billed in addition to the provider's package price |
-| Pending case | An unresolved allegation or proceeding; not a conviction and not uniformly available or lawful to use |
-| Webhook | Provider-initiated HTTP event notifying Saayam of a state change; it must be authenticated and processed idempotently |
+| IDV/KYC | Identity verification / know your customer; “core KYC” is Didit’s label for the modeled identity flow. |
+| Liveness | A check that the camera is capturing a live person. |
+| Face match | Comparison of the live capture and document portrait. |
+| AML / PEP | Anti-money laundering / politically exposed person. |
+| Adverse media | Public-source reporting used as a risk signal. |
+| Criminal record | Result from an authorized criminal source, within its reported scope. |
+| Pending case | A filed case without a final disposition. |
+| FCRA | U.S. Fair Credit Reporting Act. |
+| DPA / DPIA | Data processing agreement / data protection impact assessment. |
+| Webhook | A provider event sent to Saayam. |
+| Sandbox | A test environment for synthetic/non-production data. |
+| Pass-through fee | A third-party registry or court fee added to the vendor charge. |
+
+### 17.3 Open questions for leadership
+
+- Which duties qualify as safeguarding roles, and in which countries can Saayam justify screening?
+- What are actual monthly applicants, country/document pairs, exemptions, and current review times?
+- Which roles need watchlist screening, if any, and who adjudicates possible matches?
+- Who owns appeals, approves the data schedule and can authorize vendor outreach and acceptance of terms?
+- Can the budget support an approved country-specific package and a reliable assisted path?
