@@ -1,7 +1,9 @@
 blinker==1.9.0
 click==8.3.3
 colorama==0.4.6
-#deep-translator==1.11.4
+# Imported by src/app.py at startup. PYSEC-2022-252 (2022 PyPI account takeover) records
+# no fixed release, so pip-audit still reports this version.
+deep-translator==1.11.4
 fastapi==0.141.1
 Flask==3.1.3
 Flask-Scss==0.5

@@ -1,0 +1,13 @@
+# Send only what the image needs: the requirements file and the application source
+*
+!requirements.txt
+!src
+
+# Keep local secrets and artifacts out, including any inside src
+**/.env
+**/.env.*
+**/.flaskenv
+**/venv
+**/.venv
+**/__pycache__
+**/.DS_Store

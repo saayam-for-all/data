@@ -1,11 +1,14 @@
 #version: '3'
 services:
   web:
-    build: .
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile
     ports:
       - "5001:5000"
     environment:
-      - FLASK_APP=app.py
+      - FLASK_APP=src.app
+      - FLASK_DEBUG=0
 
   db:
     image: postgres:15
