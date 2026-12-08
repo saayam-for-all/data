@@ -54,6 +54,8 @@ ERROR_INTERNAL = "Internal server error"
 HEADERS = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
 }
 
 
@@ -221,23 +223,18 @@ def apply_filters(
     rows: list[dict[str, Any]],
     country: Optional[str],
     organization_type: Optional[str],
-    start: Optional[date],
-    end: Optional[date],
 ) -> list[dict[str, Any]]:
-    """Keep rows that match the filters and fall inside the date window.
+    """Keep rows that match the country and organization_type filters.
 
-    Runs once per window before any KPI is calculated. Rows are compared by
-    the UTC date of created_at.
+    Runs exactly once per request, before any window or KPI is applied.
 
     Args:
         rows: Joined rows from load_rows().
         country: Validated country_name (e.g. UNITED_STATES), or None.
         organization_type: non_profit or for_profit, or None.
-        start: Inclusive start date, or None for no limit.
-        end: Inclusive end date, or None for no limit.
 
     Returns:
-        The rows that pass every filter.
+        The rows that pass both filters.
     """
     country_key = normalize_country(country) if country else None
 
@@ -249,13 +246,34 @@ def apply_filters(
             continue
         if organization_type and row["org_type"] != organization_type:
             continue
-        created_date = row["created_at"].date()
-        if start is not None and created_date < start:
-            continue
-        if end is not None and created_date > end:
-            continue
         filtered.append(row)
     return filtered
+
+
+def filter_by_window(
+    rows: list[dict[str, Any]],
+    start: Optional[date],
+    end: Optional[date],
+) -> list[dict[str, Any]]:
+    """Keep already-filtered rows whose created_at falls inside the window.
+
+    Called once per window. Rows are compared by the UTC date of created_at
+    and both bounds are inclusive.
+
+    Args:
+        rows: Rows already filtered by apply_filters().
+        start: Inclusive start date, or None for no limit.
+        end: Inclusive end date, or None for no limit.
+
+    Returns:
+        The rows inside the window.
+    """
+    return [
+        row
+        for row in rows
+        if (start is None or row["created_at"].date() >= start)
+        and (end is None or row["created_at"].date() <= end)
+    ]
 
 
 def count_total_organizations(rows: list[dict[str, Any]]) -> int:
@@ -440,7 +458,7 @@ def lambda_handler(event: Any, context: Any) -> dict[str, Any]:
         country = resolve_country(params.get("country"), load_countries())
         organization_type = resolve_org_type(params.get("organization_type"))
 
-        rows = load_rows()
+        rows = apply_filters(load_rows(), country, organization_type)
         today = datetime.now(timezone.utc).date()
         windows = (CUSTOM_WINDOW,) if start_date else FIXED_WINDOWS
 
@@ -449,9 +467,7 @@ def lambda_handler(event: Any, context: Any) -> dict[str, Any]:
             start, end = get_window_bounds(
                 window, today, start_date, end_date
             )
-            window_rows = apply_filters(
-                rows, country, organization_type, start, end
-            )
+            window_rows = filter_by_window(rows, start, end)
             result[window] = build_window_result(window_rows)
         return build_response(200, result)
     except BadRequestError as error:
