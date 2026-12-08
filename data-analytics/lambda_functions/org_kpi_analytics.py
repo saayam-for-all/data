@@ -75,14 +75,14 @@ def parse_date(value, key):
         r"\d{4}-\d{2}-\d{2}", value.strip()
     ):
         raise ValueError(
-            f"{key} must be a date in YYYY-MM-DD format"
+            "Invalid date format or start_date after end_date"
         )
 
     try:
         return date.fromisoformat(value.strip())
     except ValueError:
         raise ValueError(
-            f"{key} is not a real calendar date"
+            "Invalid date format or start_date after end_date"
         ) from None
 
 
@@ -115,7 +115,7 @@ def validate_dates(body):
 
     if start_blank or end_blank:
         raise ValueError(
-            "start_date and end_date must be sent together"
+            "Invalid date format or start_date after end_date"
         )
 
     start = parse_date(start, "start_date")
@@ -123,7 +123,7 @@ def validate_dates(body):
 
     if start > end:
         raise ValueError(
-            "start_date must be on or before end_date"
+            "Invalid date format or start_date after end_date"
         )
 
     return start, end
@@ -204,10 +204,11 @@ def apply_filters(records, country_lookup, body):
     if is_blank(org_type):
         org_type = "ALL"
 
-    if not isinstance(country, str) or not isinstance(org_type, str):
-        raise ValueError(
-            "country and organization_type must be text"
-        )
+    if not isinstance(country, str):
+        raise ValueError("country must be a string")
+
+    if not isinstance(org_type, str):
+        raise ValueError("organization_type must be a string")
 
     country = normalize(country)
     org_type = normalize(org_type)
@@ -227,7 +228,7 @@ def apply_filters(records, country_lookup, body):
         country_id = country_lookup.get(country)
 
         if country_id is None:
-            raise ValueError("Invalid country.")
+            raise ValueError("Unknown country")
 
     return [
         org for org in records
@@ -345,5 +346,5 @@ def lambda_handler(event, context):
         logger.exception("Organization KPI calculation failed")
 
         return build_response(
-            500, {"error": "Internal server error."}
+            500, {"error": "Internal server error"}
         )
