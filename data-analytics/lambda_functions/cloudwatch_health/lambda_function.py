@@ -1,13 +1,14 @@
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import boto3
 
 from .attention import enrich_health_result
 from .cloudwatch_client import fetch_alarms
+from .config_validator import ConfigurationError, validate_config
 from .health_summary import aggregate_health
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ CONFIG_PATH = Path(__file__).with_name("service_config.json")
 
 
 def utc_timestamp():
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def load_config():
@@ -85,7 +86,7 @@ def lambda_handler(event, context):
     event = event or {}
 
     try:
-        config = load_config()
+        config = validate_config(load_config())
         environment = validate_environment(event, config)
 
         services = config[environment]["services"]
@@ -134,7 +135,12 @@ def lambda_handler(event, context):
         http_status = 503 if response["dataStatus"] == "unavailable" else 200
 
         return make_response(http_status, response)
-
+    except ConfigurationError:
+        logger.error("Invalid infrastructure monitoring configuration")
+        return make_response(
+            503,
+            {"error": "Infrastructure health data unavailable"},
+        )
     except ValueError:
         return make_response(
             400,

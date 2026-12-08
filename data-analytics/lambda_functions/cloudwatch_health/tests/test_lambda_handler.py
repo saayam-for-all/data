@@ -184,3 +184,36 @@ def test_unavailable_monitoring_response(
     assert body["dataStatus"] == "unavailable"
     assert body["overallHealth"] == "unknown"
     assert body["summary"]["unknownServices"] == 1
+
+
+@patch("cloudwatch_health.lambda_function.load_config")
+def test_invalid_configuration_returns_503(mock_config):
+    mock_config.return_value = {
+        "dev": {
+            "services": [
+                {
+                    "serviceId": "api",
+                    "serviceName": "API",
+                    "accountId": "000000000000",
+                    "region": "us-east-1",
+                    "alarms": [
+                        {
+                            "name": "api-errors",
+                            "severity": "high",
+                            "required": True,
+                        }
+                    ],
+                }
+            ]
+        }
+    }
+
+    result = lambda_handler(
+        {"queryStringParameters": {"environment": "dev"}},
+        None,
+    )
+
+    body = json.loads(result["body"])
+
+    assert result["statusCode"] == 503
+    assert body == {"error": "Infrastructure health data unavailable"}
