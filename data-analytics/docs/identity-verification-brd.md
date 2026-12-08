@@ -19,35 +19,50 @@ Prior revision credit: Purnendu Kale (`ipurnendu26`) contributed the earlier res
 
 ## 2. Executive summary
 
-Saayam needs to verify that an applicant is a real person with a genuine identity document before promoting them to volunteer. The actual applicant mix, review procedure and country coverage are not yet confirmed.
+**Full BRD:** https://docs.google.com/document/d/1u170UohKn6Mj2MoKIsBCnsM0XkuSt94ez0FaC2Q0_SY/edit?usp=sharing · Issue #694
+
+**Problem.** Saayam must verify a volunteer applicant's identity before promotion. The issue's initial process is manual; visual review alone cannot establish document authenticity or liveness, and it does not provide criminal-record screening. Applicant countries, volumes and the role-based review policy remain unconfirmed.
+
+**Recommendation**
 
 | Job | Recommended | Runner-up |
 | --- | --- | --- |
-| Identity: document, selfie, liveness | Didit | Stripe Identity |
-| Criminal screening | Checkr or an approved local route, only for roles and countries where lawful | Same country-specific route |
+| Identity (document, selfie, liveness) | Didit | Stripe Identity |
+| Criminal screening | Checkr where suitable; otherwise an approved lawful local/applicant-mediated route | Same approved country-specific route |
 
-Do not approve launch until actual country/document coverage, lawful screening routes, and privacy/retention terms are confirmed.
+**Do not approve launch until:** country/document coverage is confirmed; legal owners approve screening routes and roles; privacy, retention and provider terms are approved.
 
-**Estimated monthly list price (USD; excludes taxes, retries and staff time).** Assumption: criminal checks are modeled for 100% of applicants, although the final policy may screen only specified roles. `q` is the quoted country-specific criminal-check rate; international Checkr pricing is not public.
+**Estimated monthly cost (USD, list prices).** The table assumes criminal screening for 100% of applicants for planning only; the final policy may be role-based. `q` is the quoted per-applicant country rate; international Checkr pricing is not public. Prices exclude taxes, retries and staff time. Identity ranges use Didit's eligible $10 monthly credit versus no credit.
 
-| Applicants per month | Identity check | Criminal screening (100% planning assumption) | Total |
+| Applicants per month | Identity check | Criminal screening for 100% | Total |
 | ---: | ---: | ---: | ---: |
 | 100 | $23–$33 | 100 × q + fees | $23–$33 + 100 × q + fees |
 | 500 | $155–$165 | 500 × q + fees | $155–$165 + 500 × q + fees |
 | 1,000 | $320–$330 | 1,000 × q + fees | $320–$330 + 1,000 × q + fees |
 
-Identity ranges reflect Didit's eligible monthly credit versus no credit. Confirm eligibility and exact billable modules; section 11 has the cost basis and domestic-only comparison.
+**Top three risks**
 
-**Top three risks:** criminal records are incomplete or unavailable in some countries; false matches or unsuitable documents require human review; biometric privacy, retention and screening charges need legal and budget controls.
+| Risk | What we do about it |
+| --- | --- |
+| Required criminal records are unavailable, incomplete or unlawful to obtain | Keep the case pending; use only an approved country-specific route |
+| False match or unsupported document | Human review, correction/appeal path and assisted capture |
+| Biometric/privacy exposure or unpriced screening | Approve retention controls and written country quotes before live use |
 
-**Decision needed from leadership**
+**Decision needed** (tick what leadership approves)
 
-- [ ] Approve a synthetic-data sandbox pilot comparing Didit and Stripe Identity.
-- [ ] Approve the role- and country-specific criminal screening policy.
-- [ ] Set a monthly budget ceiling after country quotes are obtained.
-- [ ] Name the accountable legal/privacy owner.
+- [ ] Approve a sandbox-only Didit and Stripe Identity comparison using synthetic data, after legal/security and account-access approval.
+- [ ] Approve the criminal-screening policy by role and country.
+- [ ] Set a monthly budget ceiling after written country quotes.
+- [ ] Name the accountable legal and privacy owner.
 
-**Next step:** leadership and operations confirm countries, roles, volumes and budget; legal/privacy owners approve the lawful routes and data controls before any vendor account or live applicant processing.
+**Decision record**
+
+| Decision | Owner | Date | Notes |
+| --- | --- | --- | --- |
+| Vendor/launch decision pending | Leadership | Pending | No award or launch approval yet |
+| Country routes and data controls pending | Legal/privacy owner | Pending | Approve before vendor access or live processing |
+
+**Next step.** Leadership/operations confirm applicant countries, volumes, risk-tier roles and budget before vendor work. Owner: leadership/operations. Date: TBD; complete before any vendor access.
 
 ## 3. Business context and problem statement
 
