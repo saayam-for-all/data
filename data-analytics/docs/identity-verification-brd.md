@@ -1,16 +1,32 @@
-# Volunteer onboarding: identity verification BRD and vendor evaluation
+# Identity verification for volunteer onboarding: BRD and vendor evaluation
 
 ## 1. Document control
 
 | Field | Value |
 | --- | --- |
-| Author | Omsali |
-| Date / version / status | 2026-11-24 / 0.2 / **Draft — for leadership review** |
-| Issue / delivery | [#694][S01]; document only; PR base `test`; requested deadline 2026-11-22 |
-| Proposed reviewers (not yet approved) | Issue maintainer; Data Analytics lead; volunteer operations/safeguarding owner; engineering lead; privacy/legal counsel; budget owner |
-| Evidence baseline | Vendor pricing and product pages refreshed **2026-11-24**; other dated sources retain their individual check dates in section 18. No vendor accounts created, sales contacted, sandbox sessions executed, or personal documents submitted |
+<<<<<<< HEAD
+| Title | Identity verification for volunteer onboarding: BRD and vendor evaluation |
+| Issue | [#694][S01] |
+| Authors | Omsali (`omsali`) |
+| Date | 2026-12-07 |
+| Version | 0.3 |
+| Status | Draft |
+| Reviewers | Sahil, Sana, Monika |
+| Scope of work done | Public pages only. No accounts created, no vendor contact, no real IDs or personal data used, no credentials included |
+=======
+| Title | Identity verification for volunteer onboarding: BRD and vendor evaluation |
+| Issue | [#694][S01] |
+| Authors | Omsali (`omsali`) |
+| Date | 2026-12-07 |
+| Version | 0.3 |
+| Status | Draft |
+| Reviewers | Sahil, Sana, Monika |
+| Scope of work done | Public pages only. No accounts created, no vendor contact, no real IDs or personal data used, no credentials included |
+>>>>>>> 3c952b4 (#694: Align identity verification BRD with submission template)
 
-**Reading convention:** linked statements are documented facts or vendor claims, not independently tested performance. **Proposal**, **estimate** and **judgment** identify analyst recommendations. **Unknown** means not established by the reviewed evidence. Sources and check dates are in section 18. No purchasing or production approval is implied.
+Prior revision credit: Purnendu Kale (`ipurnendu26`) contributed the earlier research draft ([commit d16ee75](https://github.com/saayam-for-all/data/commit/d16ee75bc3da7c210ad8b820eadefbfd8d5b9fbc)).
+
+**Reading convention:** linked statements are documented facts or vendor claims, not independently tested performance. **Fact**, **Estimate**, **Judgment** and **Proposed** identify the type of statement. Sources and check dates are in section 17.
 
 ## 2. Executive summary
 
@@ -68,9 +84,13 @@ All targets below are **proposed**, to be baselined during the pilot rather than
 
 ## 7. Current process and target process
 
-**Current state:** the issue establishes a manual first phase, government-ID uploads and a volunteer promotion decision. The actual intake channel, ID storage/access controls and review steps are **unknown**. [S01] Confirm before a live pilot; do not forward existing uploads to a vendor without purpose/consent review.
+### 7.1 Current process
 
-**Proposed target:** admin checks the country/role policy, gives notices, initiates the vendor-hosted flow, and reviews the independent identity and screening results. The volunteer uploads/captures directly with the vendor where possible. Dashboard review is phase 1; automated session creation and result ingestion are later engineering work.
+The issue establishes a manual first phase, government-ID uploads and a volunteer promotion decision. The actual intake channel, ID storage/access controls and review steps are **unknown**. [S01] Confirm before a live pilot; do not forward existing uploads to a vendor without purpose/consent review.
+
+### 7.2 Target process
+
+Admin checks the country/role policy, gives notices, initiates the vendor-hosted flow, and reviews the independent identity and screening results. The volunteer uploads/captures directly with the vendor where possible. Dashboard review is phase 1; automated session creation and result ingestion are later engineering work.
 
 ```mermaid
 flowchart TD
@@ -131,7 +151,9 @@ BR-01–BR-05 and BR-07 originate in the issue; all others are **proposed additi
 
 ## 10. Vendor evaluation
 
-### Requirement coverage matrix
+**Bottom line.** No evaluated provider establishes complete criminal-record coverage. Didit is the conditional identity pilot leader; Stripe Identity is the runner-up because its existing-account and hosted/Python fit reduce setup uncertainty.
+
+### 10.1 What each provider covers
 
 **D:** documented capability/path, still subject to pilot; **P:** partial, plan-dependent or requires Saayam/another service; **U:** unverified; **N:** not established in reviewed product scope. No cell means contract approval or acceptance-test completion. Columns inherit the source sets in section 9 and the integration sources in section 12; additional control sources: Stripe redaction [S08], Didit deletion [S14], and ID.me biometrics [S18].
 
@@ -154,7 +176,7 @@ BR-01–BR-05 and BR-07 originate in the issue; all others are **proposed additi
 | BR-15 audit/recovery | P | P | P | P | P | P |
 | BR-16 measured SLA/reporting | U | U | U | U | U | U |
 
-### Weighted scores — analyst judgment, not tested performance
+### 10.2 Scores (judgment)
 
 Rate 1–5: **1** weak/unknown fit, **3** plausible with gaps, **5** strongest evidenced fit for this context. Missing evidence is penalized, not proof a feature is absent. Formula: **score out of 100 = sum(weight in percentage points × rating / 5)**. Criminal coverage (BR-02), privacy sign-off and actual country fit remain **separate mandatory gates**, because no identity vendor alone satisfies them.
 
@@ -178,6 +200,8 @@ Rate 1–5: **1** weak/unknown fit, **3** plausible with gaps, **5** strongest e
 
 *Checkr's score uses the same **identity-solution** rubric solely for comparability; it is not ranked as an alternative to the five ID vendors and says nothing about its criminal-search quality. Its separate selection depends on lawful country sources, pending-case scope, price and dispute handling, all unresolved procurement gates. [S23]–[S26]
 
+### 10.3 Provider profiles
+
 **Rationale and surprises (judgment supported by cited facts):**
 
 - **Didit:** low cost and broad claimed coverage favor a pilot. Public deletion controls exist, but retained face templates require a deliberate setting and queued webhooks can survive session deletion. Free-plan staffing/support and unapproved contracts lower P/O confidence. [S09] [S14]
@@ -193,6 +217,8 @@ Rate 1–5: **1** weak/unknown fit, **3** plausible with gaps, **5** strongest e
 
 **Estimate basis:** USD public list prices; relevant pricing sources rechecked 2026-11-24. N = applicants/check sessions, one completed identity bundle each, no negotiated/nonprofit discount, taxes, FX, extras or repeated billable sessions. Do not confuse **per session/check** with **per successfully approved volunteer**. Identity and criminal searches are priced separately.
 
+### 11.1 Identity check: cost per month
+
 | Service / model | Monthly formula | N=100 | N=500 | N=1,000 |
 | --- | --- | --- | --- | --- |
 | Didit ID + passive liveness + match + device/IP; Free plan, eligible $10 recurring credit [S09] [S10] | max(0, 0.33N − 10) | $23 | $155 | $320 |
@@ -206,6 +232,10 @@ Rate 1–5: **1** weak/unknown fit, **3** plausible with gaps, **5** strongest e
 | Checkr U.S. Basic (domestic-only public benchmark; not an international rate) [S23] | $29.99N, before pass-through fees | $2,999 | $14,995 | $29,990 |
 | Checkr international screening: **contact sales**; no public per-check price established [S23] [S25] [S55] | N × quoted country rate + pass-through fees | Quote + fees | Quote + fees | Quote + fees |
 
+### 11.2 Criminal screening: cost per month (separate from identity)
+
+The Checkr rows in the table above are domestic benchmarks or quote-required international screening. They are not included in the recommended identity-only comparison until a country-specific package, scope and lawful route are confirmed.
+
 **Pricing qualifications:**
 
 - Didit's live page now gives $10 monthly credit for eligible work-email organizations, not the older indexed “500 free” allowance; it flags a 2026-11-01 change. Budget without credit if ineligible: **$33/$165/$330**. Growth is $99/month with $115 credit and 4% lower usage rates; Scale $299 with $350 credit and 10% lower rates. Those plans may improve total cost but do not alter this conservative Free/list-rate comparison. Declined sessions may contain billable completed modules. [S09] [S10]
@@ -214,7 +244,15 @@ Rate 1–5: **1** weak/unknown fit, **3** plausible with gaps, **5** strongest e
 - Sumsub charges the plan bundle even if some included features are unused. Extra messaging, data fields, proof-of-address and monitoring can add costs; confirm the detailed rate card and ongoing-screening units rather than assuming unlimited monitoring. [S21]
 - F and p for ID.me, as well as any API entitlement, onboarding fees, minimums and assisted-review charges, are **unknown**, not zero. The $29.99 Checkr Basic rate is a U.S. public price and is not evidence of international pricing or suitability. International country rates, extra jurisdictions, court/database pass-through costs, rescreening and whether pending cases are covered require written confirmation; no sales request was sent. [S23] [S25] [S26] [S30] [S55]
 
-### Manual comparison and combined recommendation
+### 11.3 Total for the recommended option
+
+The combined Didit, screening and proposed labor scenarios are shown below.
+
+### 11.4 What could raise the cost
+
+The qualifications and hidden-cost reserve above and below apply to the recommended option. [S09] [S10] [S23] [S25] [S55]
+
+### 11.5 For comparison: manual review
 
 **Proposed labor assumptions:** $25/hour fully loaded opportunity cost; current/manual ID review **15 min/applicant** = **$6.25N**. Provider-assisted operation: **2 min routine review each**, plus **10% needing 10 extra min** = **$1.25N**. Neither figure is measured; the pilot must replace both. Manual ID review cannot be assumed equivalent to forensic document/liveness checks or a criminal-record search.
 
@@ -251,6 +289,8 @@ Effort labels below are **relative analyst estimates for a later production inte
 
 ## 13. Compliance, privacy and legal considerations
 
+### 13.1 Rules and what Saayam must do
+
 The following are **jurisdiction examples and proposed controls**, not a completed legal-country approval list. Applicant nationality, residence history, volunteer activity location, organization location and role all affect the route. No launch countries have yet been approved. Consent does not by itself authorize every criminal-record search.
 
 | Jurisdiction | Sourced limit / implication | Proposed launch gate |
@@ -265,7 +305,9 @@ The following are **jurisdiction examples and proposed controls**, not a complet
 | Canada | RCMP vulnerable-sector checks require a qualifying trust/authority role and results are only made available to organizations in Canada. [S54] | Confirm eligible organization/role/local police route; a US nonprofit cannot assume access; assess a lawful ordinary criminal check if appropriate |
 | Other countries | No complete legal/coverage analysis established | Keep required screening pending until legal owner records an approved route; adverse media cannot replace criminal records without an explicit policy change |
 
-**Proposed data policy:** before live use, approve collection purpose and retention for each data class, access role, vendor DPA, storage/processing regions, subprocessors, deletion/backup scope and incident notification obligations. Start with no raw-ID storage in Saayam; request vendor media deletion within **30 days of final resolution** where lawful, and a **12-month minimal decision audit record**, both provisional and subordinate to shorter legal limits, required holds and dispute periods. Do not adopt financial-services retention periods merely because the product is called KYC.
+### 13.2 Proposed data policy
+
+Before live use, approve collection purpose and retention for each data class, access role, vendor DPA, storage/processing regions, subprocessors, deletion/backup scope and incident notification obligations. Start with no raw-ID storage in Saayam; request vendor media deletion within **30 days of final resolution** where lawful, and a **12-month minimal decision audit record**, both provisional and subordinate to shorter legal limits, required holds and dispute periods. Do not adopt financial-services retention periods merely because the product is called KYC.
 
 Didit documents session deletion, separate face-template settings, surviving audit/list data and queued events; verify the full erasure path and model-training opt-out before launch. [S14] Stripe's redaction is asynchronous and may take up to four days; monitor completion. [S08] Other providers' exact retention, backups and deletion entitlements remain **unapproved**. Vendor compliance badges are not Saayam compliance. Offer a legally appropriate assisted/non-biometric path and human correction/appeal; never publish raw criminal reports in analytics or this repository.
 
@@ -313,7 +355,9 @@ Choose Veriff Premium or Sumsub only if pilot evidence shows enough extra covera
 
 The issue's requested **2026-11-22 deadline** is for this analysis, not a promised integration launch. [S01] This document is dated 2026-11-24. Live accuracy, real document acceptance and actual conversion remain unvalidated by a synthetic-only pilot. Any later live pilot needs separate authorization and privacy/legal preparation, outside this issue.
 
-## 17. Open questions
+## 17. Appendix
+
+### 17.1 Open questions
 
 1. Which countries, document versions, ages and residence histories represent actual applicants? What are monthly volume and peak forecasts?
 2. Does “no criminal history or pending cases” mean every applicant, or particular roles? Which records, lookback and dispositions are relevant and legally usable? Who owns policy and exceptions?
@@ -326,7 +370,7 @@ The issue's requested **2026-11-22 deadline** is for this analysis, not a promis
 9. For each launch country, will Checkr supply criminal records or only adverse media, which pending cases/jurisdictions are included, what fees apply, and what lawful local alternative exists?
 10. If there is no adequate lawful criminal route, should that cohort stay pending or should leadership change its role/country policy? An analyst/vendor must not decide this implicitly.
 
-## 18. Appendix: sources and glossary
+### 17.2 Source register
 
 Prices/features are snapshots; recheck before procurement. The Didit pricing/billing pages, Veriff and Sumsub pricing/product pages, and Checkr pricing/international/pass-through pages were checked **2026-11-24**. The Stripe unit price was checked 2026-11-17; its public page was rechecked 2026-11-24 for the first-50-verifications promotion, but did not expose a unit rate in the retrieved page text. Other sources were checked on the date shown. Repository manifests establish source dependencies, not live deployments. No provider sandbox was executed. Source ranges in the text refer to the individual links listed here.
 
@@ -387,6 +431,8 @@ Prices/features are snapshots; recheck before procurement. The Didit pricing/bil
 | S53 | [India MEA: Police Clearance Certificate purposes/routes][S53] | 2026-11-17 |
 | S54 | [RCMP: vulnerable-sector eligibility and recipient restriction][S54] | 2026-11-17 |
 | S55 | [Checkr court/database pass-through fee policy][S55] | 2026-11-24 |
+
+### 17.3 Glossary
 
 | Term | Meaning in this document |
 | --- | --- |
