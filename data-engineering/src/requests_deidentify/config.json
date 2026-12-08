@@ -1,0 +1,37 @@
+{
+  "_comment": [
+    "Stage 2 de-identification of the requests backup (#653). Reads the stage 1",
+    "CSV from the backup bucket, writes a de-identified CSV to the stakeholder",
+    "bucket. Lives in git so a change is a reviewed commit.",
+    "",
+    "columns: exceptions only. Anything not listed is kept unchanged.",
+    "  drop     absent from the output file",
+    "  hash     sha256(value || salt), lowercase hex, same as stage 1. Empty",
+    "           stays empty. Pseudonymisation, not anonymisation.",
+    "  scrub    free text: patterns + Comprehend, found spans replaced with",
+    "           [TYPE]. Empty values are not sent to the detector.",
+    "  coarsen  POINT(lon lat) with both numbers rounded half-up to",
+    "           coarsen_decimals places. Empty stays empty.",
+    "",
+    "ignored_entity_types: Comprehend entity types removed from its response",
+    "before spans are merged, so they are never masked. A pattern detector that",
+    "finds the same text (e.g. DOB) still masks it.",
+    "",
+    "See COLUMNS.md for every column and where each rule comes from."
+  ],
+  "table": "requests",
+  "columns": {
+    "creator_id": "hash",
+    "beneficiary_id": "hash",
+    "lead_volunteer_id": "hash",
+    "req_subj": "scrub",
+    "req_desc": "scrub",
+    "audio_req_desc": "scrub",
+    "deletion_reason": "scrub",
+    "req_loc": "coarsen",
+    "created_loc": "coarsen",
+    "req_doc_link": "drop"
+  },
+  "coarsen_decimals": 1,
+  "ignored_entity_types": ["DATE_TIME", "AGE"]
+}
