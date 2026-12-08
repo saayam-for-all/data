@@ -26,15 +26,16 @@ def fetch_alarms(region, session=None):
 
     No alarms and a failed request are different outcomes.
     """
-    session = session or boto3.Session()
-    client = session.client(
-        "cloudwatch",
-        region_name=region,
-    )
-
     alarms = []
 
     try:
+        session = session or boto3.Session()
+
+        client = session.client(
+            "cloudwatch",
+            region_name=region,
+        )
+
         paginator = client.get_paginator("describe_alarms")
 
         for alarm_type, response_key in ALARM_TYPES.items():

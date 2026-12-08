@@ -1,0 +1,78 @@
+{
+  "dev": {
+    "services": [
+      {
+        "serviceId": "request-microservice-api-dev",
+        "serviceName": "Request Microservice API (dev)",
+        "accountId": "992382592437",
+        "region": "us-east-1",
+        "alarms": [
+          {
+            "name": "saayam-dev-apigateway-request-microservice-api-dev-5xxrate-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "API Gateway 5XX error rate critical threshold exceeded",
+            "issueKey": "5xx-error-rate"
+          },
+          {
+            "name": "saayam-dev-apigateway-request-microservice-api-dev-5xxrate-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "API Gateway 5XX error rate warning threshold exceeded",
+            "issueKey": "5xx-error-rate"
+          },
+          {
+            "name": "saayam-dev-apigateway-request-microservice-api-dev-latencyp95-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "API Gateway p95 latency critical threshold exceeded",
+            "issueKey": "p95-latency"
+          },
+          {
+            "name": "saayam-dev-apigateway-request-microservice-api-dev-latencyp95-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "API Gateway p95 latency warning threshold exceeded",
+            "issueKey": "p95-latency"
+          }
+        ]
+      },
+      {
+        "serviceId": "saayam-dev-rds",
+        "serviceName": "Saayam Development RDS",
+        "accountId": "992382592437",
+        "region": "us-east-1",
+        "alarms": [
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-cpu-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "RDS CPU utilization critical threshold exceeded",
+            "issueKey": "cpu-utilization"
+          },
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-cpu-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "RDS CPU utilization warning threshold exceeded",
+            "issueKey": "cpu-utilization"
+          },
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-freestorage-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "RDS free storage critical threshold exceeded",
+            "issueKey": "free-storage"
+          },
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-freestorage-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "RDS free storage warning threshold exceeded",
+            "issueKey": "free-storage"
+          }
+        ]
+      }
+    ]
+  }
+}
