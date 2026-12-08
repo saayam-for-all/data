@@ -9,11 +9,23 @@ Returns the four KPI cards shown at the top of the dashboard:
                         (organizations without a rating are ignored; null
                         when there is nothing to average)
 
+Windows (UTC dates): 7D = today and the 6 days before, 30D = today and the 29
+days before, 1Y = the current month and the 11 months before it from the 1st,
+All = everything, Custom = start_date to end_date, both inclusive.
+
 With no dates the response has 7D/30D/1Y/All and no Custom key. If start_date
-and end_date are sent (YYYY-MM-DD, both inclusive), only Custom is returned.
-The country and organization_type filters apply to all four KPIs in every case.
+and end_date are sent (YYYY-MM-DD), only Custom is returned. A blank date ("" or
+null) counts as not supplied.
+
+Filters apply to all four KPIs in every key:
+
+* country: a code (USA) or a name (United States), case-insensitive; spaces and
+  underscores are the same. Missing, blank, null or ALL means no filter.
+* organization_type: non_profit, for_profit or ALL (spellings such as
+  Non-Profit are accepted). Missing, blank, null or ALL means no filter.
+
 A valid country with no organizations in the window returns 200 with zero
-counts and a null average.
+counts and a null average. A country that is not in the data returns 400.
 
 How the file is organized, so it can grow:
 
@@ -46,6 +58,14 @@ REQUIRED_COLUMNS = (
 )
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MOCK_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_data")
+
+# Error messages (these are the contract with the front end)
+DATE_ERROR = "Invalid date format or start_date after end_date"
+COUNTRY_TYPE_ERROR = "country must be a string"
+ORG_TYPE_TYPE_ERROR = "organization_type must be a string"
+UNKNOWN_COUNTRY_ERROR = "Unknown country"
+ORG_TYPE_ERROR = "organization_type must be non_profit, for_profit or ALL"
+INTERNAL_ERROR = "Internal server error"
 
 HEADERS = {
     "Content-Type": "application/json",
@@ -93,16 +113,22 @@ def normalize_org_type(value):
     return str(value).strip().lower().replace("-", "_").replace(" ", "_")
 
 
+def read_filter(body, key, type_error):
+    """A filter value as text. Missing, null or blank means ALL; non-text is a 400."""
+    value = body.get(key)
+    if value is None:
+        return "ALL"
+    if not isinstance(value, str):
+        raise BadRequestError(type_error)
+    return value.strip() or "ALL"
+
+
 def parse_filters(body):
     """Returns (country, org_type). None means ALL."""
-    country = body.get("country") or "ALL"
-    org_type = body.get("organization_type") or "ALL"
-    if not isinstance(country, str) or not isinstance(org_type, str):
-        raise BadRequestError("country and organization_type must be text")
-    country = normalize_country(country)
-    org_type = normalize_org_type(org_type)
+    country = normalize_country(read_filter(body, "country", COUNTRY_TYPE_ERROR))
+    org_type = normalize_org_type(read_filter(body, "organization_type", ORG_TYPE_TYPE_ERROR))
     if org_type not in ORGANIZATION_TYPES + ("all",):
-        raise BadRequestError("organization_type must be non_profit, for_profit or ALL")
+        raise BadRequestError(ORG_TYPE_ERROR)
     return (
         None if country == "ALL" else country,
         None if org_type == "all" else org_type,
@@ -114,14 +140,14 @@ def is_blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def parse_date(value, key):
+def parse_date(value):
     """Parse a YYYY-MM-DD string into a date."""
     if not isinstance(value, str) or not DATE_PATTERN.match(value.strip()):
-        raise BadRequestError(f"{key} must be a date in YYYY-MM-DD format")
+        raise BadRequestError(DATE_ERROR)
     try:
         return datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
-        raise BadRequestError(f"{key} is not a real calendar date") from None
+        raise BadRequestError(DATE_ERROR) from None
 
 
 def parse_date_pair(body, start_key, end_key):
@@ -131,10 +157,10 @@ def parse_date_pair(body, start_key, end_key):
     if start_blank and end_blank:
         return None
     if start_blank or end_blank:
-        raise BadRequestError(f"{start_key} and {end_key} must be sent together")
-    start, end = parse_date(start, start_key), parse_date(end, end_key)
+        raise BadRequestError(DATE_ERROR)
+    start, end = parse_date(start), parse_date(end)
     if start > end:
-        raise BadRequestError(f"{start_key} must be on or before {end_key}")
+        raise BadRequestError(DATE_ERROR)
     return start, end
 
 
@@ -288,6 +314,8 @@ def apply_filters(orgs, country, org_type):
         if "country_name" in countries.columns:
             match |= countries["country_name"].fillna("").map(normalize_country) == country
         country_ids = countries.loc[match, "country_id"]
+        if country_ids.empty:
+            raise BadRequestError(UNKNOWN_COUNTRY_ERROR)
         state_ids = states.loc[states["country_id"].isin(country_ids), "state_id"]
         orgs = orgs[orgs["state_id"].isin(state_ids)]
     return orgs
@@ -304,15 +332,13 @@ def lambda_handler(event, context):
         body = parse_event_body(event)
         country, org_type = parse_filters(body)
         date_pair = parse_date_pair(body, "start_date", "end_date")
-    except BadRequestError as exc:
-        return build_response(400, {"error": str(exc)})
-
-    try:
         orgs = apply_filters(load_organizations(), country, org_type)
         return build_response(200, build_body(orgs, date_pair, utc_today()))
+    except BadRequestError as exc:
+        return build_response(400, {"error": str(exc)})
     except DataSourceError as exc:
         logger.error("Organization KPI analytics: %s", exc)
-        return build_response(500, {"error": str(exc)})
+        return build_response(500, {"error": INTERNAL_ERROR})
     except Exception:
         logger.exception("Organization KPI analytics failed")
-        return build_response(500, {"error": "Internal server error"})
+        return build_response(500, {"error": INTERNAL_ERROR})
