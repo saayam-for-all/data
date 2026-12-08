@@ -21,6 +21,7 @@ WINDOWS = ("7D", "30D", "1Y", "All")
 TRUE_VALUES = frozenset(("true", "t", "1", "yes"))
 ORG_TYPES = frozenset(("non_profit", "for_profit"))
 DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+INVALID_DATE = "Invalid date format or start_date after end_date"
 HEADERS = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
@@ -64,11 +65,11 @@ def is_blank(value):
 def parse_date(value, name):
     """Dates in requests must be actual calendar days in YYYY-MM-DD form."""
     if not isinstance(value, str) or not DATE_PATTERN.fullmatch(value.strip()):
-        raise BadRequest(f"{name} must be a date in YYYY-MM-DD format")
+        raise BadRequest(INVALID_DATE)
     try:
         return datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
-        raise BadRequest(f"{name} is not a real calendar date") from None
+        raise BadRequest(INVALID_DATE) from None
 
 
 def custom_date_pair(body):
@@ -77,10 +78,10 @@ def custom_date_pair(body):
     if is_blank(start) and is_blank(end):
         return None
     if is_blank(start) or is_blank(end):
-        raise BadRequest("start_date and end_date must be sent together")
+        raise BadRequest(INVALID_DATE)
     start, end = parse_date(start, "start_date"), parse_date(end, "end_date")
     if start > end:
-        raise BadRequest("start_date must be on or before end_date")
+        raise BadRequest(INVALID_DATE)
     return start, end
 
 
@@ -97,9 +98,10 @@ def parse_filters(body):
     """Parse filter values once; None means no filter."""
     country = body.get("country")
     org_type = body.get("organization_type")
-    if ((country is not None and not isinstance(country, str))
-            or (org_type is not None and not isinstance(org_type, str))):
-        raise BadRequest("country and organization_type must be text")
+    if country is not None and not isinstance(country, str):
+        raise BadRequest("country must be a string")
+    if org_type is not None and not isinstance(org_type, str):
+        raise BadRequest("organization_type must be a string")
     country = normalize_country(country or "ALL")
     org_type = normalize_org_type(org_type or "ALL")
     if org_type != "all" and org_type not in ORG_TYPES:
@@ -250,7 +252,7 @@ def lambda_handler(event, context):
         return response(400, {"error": str(exc)})
     except DataError as exc:
         logger.error("Organization KPI source error: %s", exc)
-        return response(500, {"error": str(exc)})
+        return response(500, {"error": "Internal server error"})
     except Exception:
         logger.exception("Organization KPI analytics failed")
         return response(500, {"error": "Internal server error"})
