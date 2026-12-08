@@ -1,0 +1,53 @@
+{
+  "keep_columns": [
+    "req_id",
+    "req_for_id",
+    "req_for",
+    "req_islead_id",
+    "req_islead",
+    "req_cat_id",
+    "req_cat_name",
+    "req_type_id",
+    "req_type",
+    "req_priority_id",
+    "req_priority",
+    "req_status_id",
+    "req_status",
+    "iscalamity",
+    "submission_date",
+    "serviced_date",
+    "last_updated_at",
+    "to_public"
+  ],
+  "hash_columns": [
+    "creator_id",
+    "beneficiary_id",
+    "lead_volunteer_id"
+  ],
+  "coarsen_location_columns": [
+    "req_loc",
+    "created_loc"
+  ],
+  "text_columns": [
+    "req_subj",
+    "req_desc",
+    "deletion_reason"
+  ],
+  "drop_columns": [
+    "req_doc_link",
+    "audio_req_desc"
+  ],
+  "ignored_entity_types": [
+    "DATE_TIME",
+    "AGE"
+  ],
+  "entity_label_map": {
+    "SSN": "ID",
+    "IN_AADHAAR": "ID",
+    "PASSPORT_NUMBER": "ID",
+    "DRIVER_ID": "ID",
+    "CREDIT_DEBIT_NUMBER": "CARD"
+  },
+  "use_layered_detectors": true,
+  "location_decimals": 1
+}
