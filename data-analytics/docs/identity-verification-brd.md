@@ -19,17 +19,35 @@ Prior revision credit: Purnendu Kale (`ipurnendu26`) contributed the earlier res
 
 ## 2. Executive summary
 
-**Problem.** Saayam needs to establish an applicant's identity before promotion to volunteer, across countries and government ID types. Phase 1 is manually operated using an external provider; this task selects a solution, not an integration. Saayam already has a Stripe account. These are issue-provided facts; current volumes, countries and review procedures remain unconfirmed. [S01]
+Saayam needs to verify that an applicant is a real person with a genuine identity document before promoting them to volunteer. The actual applicant mix, review procedure and country coverage are not yet confirmed.
 
-**Recommendation — conditional pilot:** use **Didit for document authenticity, passive liveness and face matching**, paired with **Checkr for legally permitted, country-specific criminal checks**. Do not treat Didit's AML/watchlist product, or Checkr's adverse-media substitute, as a criminal-record clearance. Checkr documents that some countries receive adverse-media checks instead of criminal-record searches. No evaluated solution demonstrates worldwide completeness for criminal history or pending cases. [S09] [S10] [S24] **Runner-up:** Stripe Identity plus the same country-specific screening route; its existing-account fit reduces setup uncertainty, although Identity still requires activation. [S01] [S03]
+| Job | Recommended | Runner-up |
+| --- | --- | --- |
+| Identity: document, selfie, liveness | Didit | Stripe Identity |
+| Criminal screening | Checkr or an approved local route, only for roles and countries where lawful | Same country-specific route |
 
-**Estimated monthly budget, USD:** at **500 applicants**, Didit identity checks are **$155** with the eligible $10 monthly credit or **$165** without it; proposed provider-assisted review labor is **$625**. This gives a **$780–$790 identity-and-review estimate**, before criminal screening. Checkr does not currently publish an international per-check rate on the reviewed pricing page, so the global screening total is **$780–$790 + 500 × the quoted country-specific rate + pass-through fees**. As a clearly separate **U.S.-only public-price benchmark**, Checkr Basic at $29.99/report would add $14,995, producing $15,775–$15,785 before court/database fees if the package is eligible and appropriate. Do not apply that domestic price to international checks. [S09] [S10] [S23] [S55] Section 11 gives 100/500/1,000 scenarios and manual comparison.
+Do not approve launch until actual country/document coverage, lawful screening routes, and privacy/retention terms are confirmed.
 
-**Why this choice (judgment).** Didit's low published usage cost and hosted workflow make it a sensible cost-first pilot; the weighted assessment is 83/100 versus Stripe's 80/100. This narrow difference is not measured accuracy. Didit's current feature-level billing lists separate charges for completed checks, so the selected workflow must be costed from its exact modules; revalidate terms before approval. [S09] [S10]
+**Estimated monthly list price (USD; excludes taxes, retries and staff time).** Assumption: criminal checks are modeled for 100% of applicants, although the final policy may screen only specified roles. `q` is the quoted country-specific criminal-check rate; international Checkr pricing is not public.
 
-**Main risks:** inaccessible or incomplete criminal records; false identity or name matches; biometric privacy and retention; unsupported local documents; and screening expense dominating identity fees. A missing check must remain **unavailable/pending**, never “clear.”
+| Applicants per month | Identity check | Criminal screening (100% planning assumption) | Total |
+| ---: | ---: | ---: | ---: |
+| 100 | $23–$33 | 100 × q + fees | $23–$33 + 100 × q + fees |
+| 500 | $155–$165 | 500 × q + fees | $155–$165 + 500 × q + fees |
+| 1,000 | $320–$330 | 1,000 × q + fees | $320–$330 + 1,000 × q + fees |
 
-**Decision requested:** approve the conditional vendor direction and a synthetic-data pilot; name the accountable reviewer and legal owner; choose launch countries, roles and whether criminal screening is mandatory for every applicant; and set a budget ceiling. **Do not launch** until lawful country routes, consent, retention, provider eligibility and pilot gates are approved. If every applicant must have a criminal check, unsupported cases stay pending; leadership must approve a lawful alternative before any exception.
+Identity ranges reflect Didit's eligible monthly credit versus no credit. Confirm eligibility and exact billable modules; section 11 has the cost basis and domestic-only comparison.
+
+**Top three risks:** criminal records are incomplete or unavailable in some countries; false matches or unsuitable documents require human review; biometric privacy, retention and screening charges need legal and budget controls.
+
+**Decision needed from leadership**
+
+- [ ] Approve a synthetic-data sandbox pilot comparing Didit and Stripe Identity.
+- [ ] Approve the role- and country-specific criminal screening policy.
+- [ ] Set a monthly budget ceiling after country quotes are obtained.
+- [ ] Name the accountable legal/privacy owner.
+
+**Next step:** leadership and operations confirm countries, roles, volumes and budget; legal/privacy owners approve the lawful routes and data controls before any vendor account or live applicant processing.
 
 ## 3. Business context and problem statement
 
