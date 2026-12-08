@@ -4,7 +4,6 @@
 
 | Field | Value |
 | --- | --- |
-<<<<<<< HEAD
 | Title | Identity verification for volunteer onboarding: BRD and vendor evaluation |
 | Issue | [#694][S01] |
 | Authors | Omsali (`omsali`) |
@@ -13,16 +12,6 @@
 | Status | Draft |
 | Reviewers | Sahil, Sana, Monika |
 | Scope of work done | Public pages only. No accounts created, no vendor contact, no real IDs or personal data used, no credentials included |
-=======
-| Title | Identity verification for volunteer onboarding: BRD and vendor evaluation |
-| Issue | [#694][S01] |
-| Authors | Omsali (`omsali`) |
-| Date | 2026-12-07 |
-| Version | 0.3 |
-| Status | Draft |
-| Reviewers | Sahil, Sana, Monika |
-| Scope of work done | Public pages only. No accounts created, no vendor contact, no real IDs or personal data used, no credentials included |
->>>>>>> 3c952b4 (#694: Align identity verification BRD with submission template)
 
 Prior revision credit: Purnendu Kale (`ipurnendu26`) contributed the earlier research draft ([commit d16ee75](https://github.com/saayam-for-all/data/commit/d16ee75bc3da7c210ad8b820eadefbfd8d5b9fbc)).
 
