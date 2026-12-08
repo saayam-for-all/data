@@ -36,7 +36,7 @@ CORS_HEADERS = {
 ACTIVE_USER_STATUS_ID = 1
 PLACEHOLDER_CAT_IDS = frozenset({"0.0.0.0.0"})
 MIN_NAME_LENGTH = 3
-MIN_PHONE_DIGITS = 7
+MIN_PHONE_DIGITS = 10
 PHONE_MATCH_DIGITS = 10
 
 RATING_TO_STARS = {
@@ -56,7 +56,6 @@ DEFAULT_CALLER_CLAIMS = (
     "custom:user_id",
     "userId",
     "custom:userId",
-    "sub",
 )
 
 LEAD_ONLY_MESSAGE = "Only the lead volunteer for this request can search for volunteers"
@@ -191,9 +190,9 @@ def cat_id_sort_key(cat_id):
 # 3. parse_body: parse the API Gateway JSON string body or object body; empty body raises 400
 # 4. validate_name_query: validate name search query: must have at least 3 non-whitespace characters
 # 5. validate_email_query: validate email search query: must match standard email syntax
-# 6. validate_phone_query: validate phone search query: must contain at least 7 digits
+# 6. validate_phone_query: validate phone search query: must contain at least 10 digits
 # 7. validate_input: validate request_id, search_field, and field-specific query once up front
-# 8. get_caller_id: extract caller user_id strictly from API Gateway authorizer context (401 if absent)
+# 8. get_caller_id: extract caller user_id from API Gateway authorizer claims (401 if no user id; never "sub")
 # 9. authorize_lead: verify request exists (400) and caller equals lead_volunteer_id (403)
 
 def build_response(status_code, payload):
@@ -254,7 +253,7 @@ def validate_name_query(query):
     """Validate name search query: must have at least 3 non-whitespace characters."""
     cleaned = " ".join(query.split())
     if len(cleaned) < MIN_NAME_LENGTH:
-        raise ApiError(400, f"Name query must contain at least {MIN_NAME_LENGTH} characters")
+        raise ApiError(400, f"Name query must be at least {MIN_NAME_LENGTH} characters")
     return cleaned
 
 def validate_email_query(query):
@@ -265,7 +264,7 @@ def validate_email_query(query):
     return cleaned
 
 def validate_phone_query(query):
-    """Validate phone search query: must contain at least 7 digits."""
+    """Validate phone search query: must contain at least 10 digits."""
     cleaned = query.strip()
     if len(digits_only(cleaned)) < MIN_PHONE_DIGITS:
         raise ApiError(400, f"Phone query must contain at least {MIN_PHONE_DIGITS} digits")
@@ -280,10 +279,10 @@ def validate_input(body):
 
     raw_field = body.get("search_field")
     if not isinstance(raw_field, str):
-        raise ApiError(400, "search_field must be name, email or phone")
+        raise ApiError(400, "search_field must be one of: name, email, phone")
     search_field = raw_field.strip().lower()
     if search_field not in SEARCH_STEPS:
-        raise ApiError(400, "search_field must be name, email or phone")
+        raise ApiError(400, "search_field must be one of: name, email, phone")
 
     query = body.get("query")
     if not isinstance(query, str) or not query.strip():
@@ -293,14 +292,17 @@ def validate_input(body):
     return request_id, search_field, validated_query
 
 def get_caller_id(event):
-    """Extract caller user_id strictly from API Gateway authorizer context (401 if absent)."""
+    """Extract caller user_id from authorizer claims. 401 if no user id is present.
+
+    Does not fall back to the Cognito ``sub`` claim.
+    """
     if not isinstance(event, dict):
-        raise ApiError(401, "Missing or invalid caller")
+        raise ApiError(401, "Authentication required")
 
     request_context = event.get("requestContext")
     authorizer = request_context.get("authorizer") if isinstance(request_context, dict) else None
     if not isinstance(authorizer, dict):
-        raise ApiError(401, "Missing or invalid caller")
+        raise ApiError(401, "Authentication required")
 
     claim_sources = []
     claims = authorizer.get("claims")
@@ -323,7 +325,7 @@ def get_caller_id(event):
             if isinstance(value, str) and value.strip():
                 return value.strip()
 
-    raise ApiError(401, "Missing or invalid caller")
+    raise ApiError(401, "Authentication required")
 
 def authorize_lead(request_row, caller_id):
     """Verify request exists (400) and caller equals lead_volunteer_id (403)."""
@@ -731,8 +733,9 @@ def open_data_source():
 def search_by_name(candidates, query):
     """Case-insensitive prefix match on full_name, first_name, or last_name.
 
-    Returns ``[(candidate, match_rank), ...]`` where lower ``match_rank`` sorts first:
-    0 = exact full_name, 1 = exact first_name/last_name, 2 = prefix match.
+    Returns ``[(candidate, match_rank), ...]`` where lower ``match_rank`` sorts first.
+    Only an exact full_name is rank 0. Every other match, including an exact
+    first or last name, is rank 1 and then sorted by name and volunteer_id.
     """
     target = normalize_name(query)
     matches = []
@@ -743,12 +746,7 @@ def search_by_name(candidates, query):
         parts = [name for name in (full_norm, first_norm, last_norm) if name]
         if not any(name.startswith(target) for name in parts):
             continue
-        if full_norm == target:
-            rank = 0
-        elif target in (first_norm, last_norm):
-            rank = 1
-        else:
-            rank = 2
+        rank = 0 if full_norm == target else 1
         matches.append((candidate, rank))
     return matches
 
@@ -765,24 +763,16 @@ def search_by_email(candidates, query):
 
 
 def search_by_phone(candidates, query):
-    """Digits-only phone match using up to the last 10 digits.
-
-    Rank 0 = exact full-digit match, 1 = exact last-10-digit match, 2 = 7-9 digit suffix.
-    """
+    """Match the last 10 digits of the query to the last 10 digits of a stored number."""
     query_digits = digits_only(query)
+    if len(query_digits) < PHONE_MATCH_DIGITS:
+        return []
     suffix = query_digits[-PHONE_MATCH_DIGITS:]
     matches = []
     for candidate in candidates:
         stored_digits = digits_only(clean_text(candidate.get("primary_phone_number")))
-        if not stored_digits or not stored_digits.endswith(suffix):
-            continue
-        if stored_digits == query_digits:
-            rank = 0
-        elif len(suffix) == PHONE_MATCH_DIGITS and stored_digits[-PHONE_MATCH_DIGITS:] == suffix:
-            rank = 1
-        else:
-            rank = 2
-        matches.append((candidate, rank))
+        if len(stored_digits) >= PHONE_MATCH_DIGITS and stored_digits[-PHONE_MATCH_DIGITS:] == suffix:
+            matches.append((candidate, 0))
     return matches
 
 
@@ -905,10 +895,10 @@ def lambda_handler(event, context):
 
     data_source = None
     try:
-        # Step 1: Parse/validate input and authenticate caller once before any search
+        # Step 1: Authenticate first (401), then validate the body (400)
+        caller_id = get_caller_id(event)
         body = parse_body(event)
         request_id, search_field, query = validate_input(body)
-        caller_id = get_caller_id(event)
 
         # Step 2: Load request metadata and verify caller is lead_volunteer_id
         data_source = open_data_source()
@@ -956,10 +946,14 @@ if __name__ == "__main__":
     # Local testing only: USE_MOCK_DATA=true MOCK_DATA_DIR=<csv folder>
     # Search text and contact details are masked in this printout for privacy.
     os.environ.setdefault("USE_MOCK_DATA", "true")
+    os.environ.setdefault(
+        "MOCK_DATA_DIR",
+        os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sql")),
+    )
 
-    demo_request_id = os.environ.get("DEMO_REQUEST_ID", "REQ-000-000-000-0818")
-    demo_lead_id = os.environ.get("DEMO_LEAD_ID", "SID-00-000-000-000-000-100")
-    demo_other_id = os.environ.get("DEMO_OTHER_USER_ID", "SID-00-000-000-000-000-309")
+    demo_request_id = os.environ.get("DEMO_REQUEST_ID", "REQ-000001")
+    demo_lead_id = os.environ.get("DEMO_LEAD_ID", "SID-00-000-913-558")
+    demo_other_id = os.environ.get("DEMO_OTHER_USER_ID", "SID-00-000-000-086")
 
     def _event_for(body, caller=demo_lead_id):
         event = {"body": json.dumps(body) if isinstance(body, dict) else body}
@@ -994,7 +988,7 @@ if __name__ == "__main__":
 
     _show(
         "Search by name",
-        _event_for({"request_id": demo_request_id, "search_field": "name", "query": "jennifer"}),
+        _event_for({"request_id": demo_request_id, "search_field": "name", "query": "Shenghan"}),
     )
     _show(
         "Search by email (mixed case)",
@@ -1002,7 +996,7 @@ if __name__ == "__main__":
             {
                 "request_id": demo_request_id,
                 "search_field": "email",
-                "query": "Jennifer.Lee309@Example.com",
+                "query": "Abcd@b.com",
             }
         ),
     )
@@ -1012,7 +1006,7 @@ if __name__ == "__main__":
             {
                 "request_id": demo_request_id,
                 "search_field": "phone",
-                "query": "(763) 502-6781",
+                "query": "(646) 642-7423",
             }
         ),
     )
@@ -1027,14 +1021,14 @@ if __name__ == "__main__":
     _show(
         "401 - no caller",
         _event_for(
-            {"request_id": demo_request_id, "search_field": "name", "query": "jennifer"},
+            {"request_id": demo_request_id, "search_field": "name", "query": "Shenghan"},
             None,
         ),
     )
     _show(
         "403 - caller is not the lead",
         _event_for(
-            {"request_id": demo_request_id, "search_field": "name", "query": "jennifer"},
+            {"request_id": demo_request_id, "search_field": "name", "query": "Shenghan"},
             demo_other_id,
         ),
     )
