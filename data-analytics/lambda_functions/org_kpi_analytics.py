@@ -245,12 +245,28 @@ def resolve_country_id(countries, needle):
     """
     if needle is None:
         return None
+
+    # "Unknown country" is a statement about the request, so it needs a usable
+    # lookup table to be true. With no columns to match on, or no rows at all,
+    # nothing could ever match and returning 400 would blame the caller for a
+    # broken countries.csv. Those are 500s.
+    if "country_id" not in countries.columns:
+        raise DataSourceError("countries.csv is missing column: country_id")
+    matchable = [
+        column
+        for column in ("country_code", "country_name")
+        if column in countries.columns
+    ]
+    if not matchable:
+        raise DataSourceError(
+            "countries.csv has neither a country_code nor a country_name column"
+        )
+    if countries.empty:
+        raise DataSourceError("countries.csv has no rows")
+
     candidates = pd.Series(False, index=countries.index)
-    for column in ("country_code", "country_name"):
-        if column in countries.columns:
-            candidates |= (
-                countries[column].fillna("").map(normalize_country) == needle
-            )
+    for column in matchable:
+        candidates |= countries[column].fillna("").map(normalize_country) == needle
     matches = countries.loc[candidates, "country_id"]
     if matches.empty:
         raise BadRequestError("Unknown country")
@@ -399,6 +415,12 @@ def build_response(status_code, body):
 
 def lambda_handler(event, context):
     """Lambda entry point."""
+    # One try for the whole pipeline, with BadRequestError listed first so bad
+    # input is still a 400 and everything else is a 500 with the message the
+    # issue specifies. Per-step handlers were easy to get wrong: an earlier
+    # version guarded only BadRequestError around the country lookup, so a
+    # countries.csv missing its country_id column raised KeyError straight out
+    # of the handler instead of returning 500.
     try:
         body = parse_event_body(event)
         # Everything that can be checked without the CSVs is checked first, so
@@ -409,26 +431,15 @@ def lambda_handler(event, context):
         country_needle = parse_country(body)
         date_pair = parse_date_pair(body)
         org_type = parse_org_type(body)
-    except BadRequestError as exc:
-        return build_response(400, {"error": str(exc)})
 
-    try:
         orgs, states, countries = load_organizations()
-    except BadRequestError as exc:
-        return build_response(400, {"error": str(exc)})
-    except Exception:
-        logger.exception("Organization KPI analytics: could not load data")
-        return build_response(500, {"error": "Internal server error"})
-
-    try:
         country_id = resolve_country_id(countries, country_needle)
-    except BadRequestError as exc:
-        return build_response(400, {"error": str(exc)})
 
-    try:
         filtered = apply_filters(orgs, states, country_id, org_type)
         windows = resolve_windows(date_pair, utc_today())
         return build_response(200, build_body(filtered, windows))
+    except BadRequestError as exc:
+        return build_response(400, {"error": str(exc)})
     except Exception:
         logger.exception("Organization KPI analytics failed")
         return build_response(500, {"error": "Internal server error"})
