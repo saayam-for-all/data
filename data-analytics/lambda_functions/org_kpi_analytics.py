@@ -18,6 +18,8 @@ def build_response(status_code, body):
         "headers": {
             "Content-Type": "application/json",
             "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Content-Type,Authorization",
+            "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
         },
         "body": json.dumps(body, allow_nan=False),
     }
@@ -40,13 +42,10 @@ def normalize(value):
 
 def parse_body(event):
     """Support direct invocation and API Gateway events."""
-    if event is None:
+    if not event:
         return {}
 
-    if not isinstance(event, dict):
-        raise ValueError("Request body must be a JSON object.")
-
-    body = event.get("body", event)
+    body = event.get("body", event) if isinstance(event, dict) else event
 
     if body is None or body == "":
         return {}
@@ -55,25 +54,36 @@ def parse_body(event):
         try:
             body = json.loads(body)
         except json.JSONDecodeError:
-            raise ValueError("Invalid JSON request body.")
+            raise ValueError("Request body is not valid JSON") from None
 
     if not isinstance(body, dict):
-        raise ValueError("Request body must be a JSON object.")
+        raise ValueError("Request body must be a JSON object")
 
     return body
 
 
-def parse_date(value):
+def is_blank(value):
+    """Null or empty/whitespace strings count as not supplied."""
+    return value is None or (
+        isinstance(value, str) and not value.strip()
+    )
+
+
+def parse_date(value, key):
     """Validate dates in YYYY-MM-DD format."""
     if not isinstance(value, str) or not re.fullmatch(
-        r"\d{4}-\d{2}-\d{2}", value
+        r"\d{4}-\d{2}-\d{2}", value.strip()
     ):
-        raise ValueError("Invalid date format. Use YYYY-MM-DD.")
+        raise ValueError(
+            f"{key} must be a date in YYYY-MM-DD format"
+        )
 
     try:
-        return date.fromisoformat(value)
+        return date.fromisoformat(value.strip())
     except ValueError:
-        raise ValueError("Invalid date format. Use YYYY-MM-DD.")
+        raise ValueError(
+            f"{key} is not a real calendar date"
+        ) from None
 
 
 def parse_created_at(value):
@@ -97,47 +107,46 @@ def validate_dates(body):
     start = body.get("start_date")
     end = body.get("end_date")
 
-    if start is None and end is None:
-        if body.get("time_range") == "Custom":
-            raise ValueError(
-                "Both start_date and end_date are required."
-            )
+    start_blank = is_blank(start)
+    end_blank = is_blank(end)
+
+    if start_blank and end_blank:
         return None
 
-    if start is None or end is None:
+    if start_blank or end_blank:
         raise ValueError(
-            "Both start_date and end_date are required."
+            "start_date and end_date must be sent together"
         )
 
-    start = parse_date(start)
-    end = parse_date(end)
+    start = parse_date(start, "start_date")
+    end = parse_date(end, "end_date")
 
     if start > end:
         raise ValueError(
-            "start_date cannot be after end_date."
+            "start_date must be on or before end_date"
         )
 
     return start, end
 
 
 def build_time_windows(custom_dates=None, today=None):
-    """Define reusable time windows for all KPIs."""
+    """Define reusable inclusive time windows for all KPIs."""
     if custom_dates is not None:
         return {"Custom": custom_dates}
 
     if today is None:
         today = datetime.now(timezone.utc).date()
 
-    try:
-        year_start = today.replace(year=today.year - 1)
-    except ValueError:
-        year_start = today.replace(
-            year=today.year - 1, day=28
-        )
+    year, month = today.year, today.month - 11
+
+    if month < 1:
+        year, month = year - 1, month + 12
+
+    year_start = date(year, month, 1)
 
     return {
-        "7D": (today - timedelta(days=7), today),
-        "30D": (today - timedelta(days=30), today),
+        "7D": (today - timedelta(days=6), today),
+        "30D": (today - timedelta(days=29), today),
         "1Y": (year_start, today),
         "All": (None, None),
     }
@@ -189,31 +198,36 @@ def apply_filters(records, country_lookup, body):
     country = body.get("country")
     org_type = body.get("organization_type")
 
+    if is_blank(country):
+        country = "ALL"
+
+    if is_blank(org_type):
+        org_type = "ALL"
+
+    if not isinstance(country, str) or not isinstance(org_type, str):
+        raise ValueError(
+            "country and organization_type must be text"
+        )
+
+    country = normalize(country)
+    org_type = normalize(org_type)
+
     country_id = None
     normalized_type = None
 
-    if country is not None:
-        if not isinstance(country, str):
-            raise ValueError("Invalid country.")
+    if org_type not in {"FOR_PROFIT", "NON_PROFIT", "ALL"}:
+        raise ValueError(
+            "organization_type must be non_profit, for_profit or ALL"
+        )
 
-        country_id = country_lookup.get(normalize(country))
+    if org_type != "ALL":
+        normalized_type = org_type
+
+    if country != "ALL":
+        country_id = country_lookup.get(country)
 
         if country_id is None:
             raise ValueError("Invalid country.")
-
-    if org_type is not None:
-        if not isinstance(org_type, str):
-            raise ValueError("Invalid organization_type.")
-
-        normalized_type = normalize(org_type)
-
-        if normalized_type not in {
-            "FOR_PROFIT", "NON_PROFIT"
-        }:
-            raise ValueError(
-                "Invalid organization_type. "
-                "Must be for_profit or non_profit."
-            )
 
     return [
         org for org in records
