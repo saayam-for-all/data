@@ -13,7 +13,9 @@ from distance import (
 )
 from helpers import (
     get_req_info,
+    GENAI_MODE,
     get_ai_orgs,
+    get_authorization_header,
     get_orgs_from_db,
     merge_organizations,
     get_beneficiary_location,
@@ -172,12 +174,15 @@ def lambda_handler(event, context):
         )
 
         # A GenAI failure must not hide the database organizations.
+        auth_header = get_authorization_header(event)
+        print("genai mode:", GENAI_MODE, "| user token present:", bool(auth_header))
         try:
             genai_organizations = get_ai_orgs(
                 subject,
                 description,
                 beneficiary_location,
                 category,
+                auth_header=auth_header,
             )
         except Exception as e:  # noqa: BLE001
             print("GenAI organizations unavailable, continuing with DB results:", str(e))
