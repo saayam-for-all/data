@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SEARCH_FIELDS = ("name", "email", "phone")
 MIN_NAME_LENGTH = 3
-MIN_PHONE_DIGITS = 7
+MIN_PHONE_DIGITS = 10
 PHONE_MATCH_DIGITS = 10
 ACTIVE_STATUS = "1"
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -85,7 +85,7 @@ def parse_event_body(event):
         try:
             body = json.loads(body)
         except json.JSONDecodeError:
-            raise BadRequestError("Request body is not valid JSON") from None
+            raise BadRequestError("Request body must be valid JSON") from None
     if not isinstance(body, dict) or not body:
         raise BadRequestError("Request body must be a JSON object")
     return body
@@ -98,7 +98,7 @@ def digits_only(text):
 
 def check_name_query(query):
     if len(query) < MIN_NAME_LENGTH:
-        raise BadRequestError(f"query must be at least {MIN_NAME_LENGTH} characters for a name search")
+        raise BadRequestError(f"Name query must be at least {MIN_NAME_LENGTH} characters")
 
 
 def check_email_query(query):
@@ -108,7 +108,7 @@ def check_email_query(query):
 
 def check_phone_query(query):
     if len(digits_only(query)) < MIN_PHONE_DIGITS:
-        raise BadRequestError(f"query must have at least {MIN_PHONE_DIGITS} digits for a phone search")
+        raise BadRequestError(f"Phone query must contain at least {MIN_PHONE_DIGITS} digits")
 
 
 QUERY_CHECKS = {
@@ -127,7 +127,7 @@ def validate_request(body):
     search_field = body.get("search_field")
     search_field = search_field.strip().lower() if isinstance(search_field, str) else ""
     if search_field not in SEARCH_FIELDS:
-        raise BadRequestError("search_field must be name, email or phone")
+        raise BadRequestError("search_field must be one of: name, email, phone")
 
     query = body.get("query")
     if not isinstance(query, str) or not query.strip():
@@ -139,21 +139,14 @@ def validate_request(body):
 
 
 def get_caller_id(event):
-    """The caller's user_id, from the API Gateway authorizer or a header."""
-    caller = None
+    """The caller's user_id, read from the login token claims only."""
+    claims = {}
     if isinstance(event, dict):
         authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
-        claims = authorizer.get("claims") or authorizer
-        headers = event.get("headers") or {}
-        caller = (
-            claims.get("custom:user_id")
-            or claims.get("user_id")
-            or headers.get("X-User-Id")
-            or headers.get("x-user-id")
-            or event.get("user_id")
-        )
+        claims = authorizer.get("claims") or (authorizer.get("jwt") or {}).get("claims") or {}
+    caller = claims.get("custom:user_id") or claims.get("user_id")
     if not isinstance(caller, str) or not caller.strip():
-        raise UnauthorizedError("Missing or invalid caller")
+        raise UnauthorizedError("Authentication required")
     return caller.strip()
 
 
@@ -216,13 +209,12 @@ def search_name(people, query):
     """Start of full_name, first_name or last_name, ignoring case."""
     text = query.strip().lower()
     starts = pd.Series(False, index=people.index)
-    exact = pd.Series(False, index=people.index)
     for column in ("full_name", "first_name", "last_name"):
         names = people[column].fillna("").str.strip().str.lower()
         starts |= names.str.startswith(text)
-        exact |= names == text
+    full_names = people["full_name"].fillna("").str.strip().str.lower()
     found = people[starts].copy()
-    found["is_exact"] = exact[starts]
+    found["is_exact"] = (full_names == text)[starts]
     return found
 
 
@@ -236,15 +228,13 @@ def search_email(people, query):
 
 
 def search_phone(people, query):
-    """Digits only; the volunteer's digits must end with the query (last 10 digits at most)."""
+    """Digits only; the last 10 digits of the query must equal the last 10 digits of the stored number."""
     wanted = digits_only(query)
-    tail = wanted[-PHONE_MATCH_DIGITS:]
     digits = people["primary_phone_number"].fillna("").map(digits_only)
-    matches = digits.str.endswith(tail) & (digits != "")
+    matches = digits.str[-PHONE_MATCH_DIGITS:] == wanted[-PHONE_MATCH_DIGITS:]
     found = people[matches].copy()
     found["is_exact"] = digits[matches] == wanted
     return found
-
 
 SEARCHES = {
     "name": search_name,
@@ -347,11 +337,11 @@ def build_response(status_code, body):
 
 
 def lambda_handler(event, context):
-    """Lambda entry point."""
+    """Lambda entry point. Checks run in this order: 401, then 400, then 403."""
     try:
+        caller_id = get_caller_id(event)
         body = parse_event_body(event)
         request = validate_request(body)
-        caller_id = get_caller_id(event)
 
         tables = load_tables()
         request_row = find_request(tables["requests"], request["request_id"])
