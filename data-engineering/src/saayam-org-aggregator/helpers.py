@@ -1,6 +1,10 @@
 import boto3
 import json
 import logging
+import os
+import socket
+import urllib.error
+import urllib.request
 
 from aws_lambda_powertools.utilities import parameters
 import pandas as pd
@@ -16,7 +20,26 @@ from distance import (
 
 logger = logging.getLogger(__name__)
 
-GEN_AI_LAMBDA = "More_Org_GenAI_Py_v3126"
+# GenAI organization search. By default we call GenAI's API, the same way the
+# web app does, so GenAI can rename or rebuild its Lambda functions without us
+# changing anything. GENAI_MODE=invoke switches back to the old direct Lambda
+# invoke (rollback only; set GENAI_LAMBDA_NAME if the function was renamed).
+GENAI_MODE = os.environ.get("GENAI_MODE", "api").strip().lower()
+GENAI_API_URL = os.environ.get(
+    "GENAI_API_URL",
+    "https://api.help-for-everyone.org/v1/genai/more_organizations_api",
+)
+# API Gateway gives up at 29 s; stop waiting first so we return a clean result.
+GENAI_API_TIMEOUT_S = float(os.environ.get("GENAI_API_TIMEOUT_S", "25"))
+GEN_AI_LAMBDA = os.environ.get("GENAI_LAMBDA_NAME", "More_Org_GenAI_Py_v3126")
+
+_GENAI_HTTP_ERRORS = {
+    401: "missing or expired user token",
+    403: "token not allowed",
+    429: "throttled",
+    502: "GenAI side failed",
+    504: "GenAI side timed out",
+}
 
 # Final response shape expected by the Request Details Organizations tab.
 ORG_COLUMNS = [
@@ -71,19 +94,61 @@ _creds = json.loads(
     )
 )
 _db_name = _creds["DATABASE NAME"]
-_db_conn = psycopg2.connect(
-    host=_creds["HOST"],
-    user=_creds["USERNAME"],
-    password=_creds["PASSWORD"],
-    database=_db_name,
-    port=_creds["PORT"],
-    sslmode="require",
-)
-# This Lambda only reads. With autocommit each query finishes on its own, so the
-# connection never sits "idle in transaction" holding locks between requests
-# (which blocks ALTER TABLE etc.), and a failed query can't leave the connection
-# "aborted". The _rollback() calls below stay as an extra safety net.
-_db_conn.autocommit = True
+
+
+def _connect():
+    """Open a new DB connection (re-reading the credentials, cached for 1 h)."""
+    creds = json.loads(
+        parameters.get_parameter(
+            "/dev/saayam/db/Virginia/Analytics/user",
+            decrypt=True,
+            max_age=3600,
+        )
+    )
+    conn = psycopg2.connect(
+        host=creds["HOST"],
+        user=creds["USERNAME"],
+        password=creds["PASSWORD"],
+        database=_db_name,
+        port=creds["PORT"],
+        sslmode="require",
+        connect_timeout=5,
+    )
+    # This Lambda only reads. With autocommit each query finishes on its own, so the
+    # connection never sits "idle in transaction" holding locks between requests
+    # (which blocks ALTER TABLE etc.), and a failed query can't leave the connection
+    # "aborted". The _rollback() calls below stay as an extra safety net.
+    conn.autocommit = True
+    return conn
+
+
+_db_conn = _connect()
+
+
+def ensure_db_connection():
+    """Make sure the shared connection works before a request uses it (issue #620).
+
+    The connection lives as long as the warm container. If the database restarted,
+    failed over, or closed it for being idle, every query would fail until a cold
+    start. A cheap "SELECT 1" finds that out; then we open a new connection.
+    If reconnecting fails too, the error is raised and the request returns 500;
+    the next request tries again.
+    """
+    global _db_conn
+    if not _db_conn.closed:
+        try:
+            with _db_conn.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+            return
+        except Exception as e:  # noqa: BLE001
+            logger.warning("database connection lost, reconnecting: %s", e)
+    try:
+        _db_conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+    _db_conn = _connect()
+    logger.warning("database reconnected")
 # -------------------------------------------------------------
 
 
@@ -208,6 +273,16 @@ def _readable(value):
     return None if is_blank(value) else str(value).replace("_", " ").strip()
 
 
+def _short_state(state_id):
+    """'US-CA' -> 'CA', 'CA' -> 'CA'; longer ids/names -> None (use the name)."""
+    if is_blank(state_id):
+        return None
+    value = str(state_id).strip()
+    if "-" in value:
+        value = value.split("-", 1)[1]
+    return value if len(value) <= 3 else None
+
+
 def get_beneficiary_location_candidates(request_id, beneficiary_id):
     """Ordered beneficiary/request location sources for distance (issue #433).
 
@@ -284,6 +359,14 @@ def get_beneficiary_location_candidates(request_id, beneficiary_id):
                 address=address,
                 city=profile.get("city_name"),
                 state=profile.get("state_id"),
+                # City level only: this is shown to volunteers in the app.
+                display=_join_parts(
+                    [
+                        profile.get("city_name"),
+                        _short_state(profile.get("state_id"))
+                        or _readable(profile.get("state_name")),
+                    ]
+                ) if not is_blank(profile.get("city_name")) else None,
             )
         )
 
@@ -631,23 +714,101 @@ def add_ai_geo_columns(df):
     return df
 
 
-def get_ai_orgs(subject, description, location, category):
-    """Ask the GenAI Lambda for additional organizations."""
+def get_authorization_header(event):
+    """The logged-in user's token from the incoming API Gateway event.
+
+    Header names are case-insensitive ("Authorization" or "authorization").
+    Proxy integrations put headers in event["headers"]; the default non-proxy
+    mapping template puts them in event["params"]["header"]. Returns None if
+    there is no token. The token is passed on unchanged and never logged.
+    """
+    if not isinstance(event, dict):
+        return None
+    sources = [event.get("headers")]
+    params = event.get("params")
+    if isinstance(params, dict):
+        sources.append(params.get("header"))
+    for headers in sources:
+        if not isinstance(headers, dict):
+            continue
+        for name, value in headers.items():
+            if str(name).lower() == "authorization" and value:
+                return value
+    return None
+
+
+def _call_genai_api(request_payload, auth_header):
+    """POST to GenAI's more_organizations API and return the parsed JSON."""
+    if not auth_header:
+        # GenAI checks the same Cognito user pool as we do; without the user's
+        # token it would only answer 401, so don't wait for that.
+        raise Exception("GenAI API not called: no Authorization header on the request")
+
+    request = urllib.request.Request(
+        GENAI_API_URL,
+        data=json.dumps(request_payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": auth_header},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=GENAI_API_TIMEOUT_S) as response:
+            raw = response.read()
+            status = response.status
+    except urllib.error.HTTPError as e:
+        reason = _GENAI_HTTP_ERRORS.get(e.code, "unexpected status")
+        raise Exception(f"GenAI API returned HTTP {e.code} ({reason})") from e
+    except (socket.timeout, TimeoutError) as e:
+        raise Exception(f"GenAI API timed out after {GENAI_API_TIMEOUT_S:g} s") from e
+    except urllib.error.URLError as e:
+        if isinstance(getattr(e, "reason", None), (socket.timeout, TimeoutError)):
+            raise Exception(f"GenAI API timed out after {GENAI_API_TIMEOUT_S:g} s") from e
+        raise Exception(f"GenAI API call failed: {e.reason}") from e
+
+    if status != 200:
+        reason = _GENAI_HTTP_ERRORS.get(status, "unexpected status")
+        raise Exception(f"GenAI API returned HTTP {status} ({reason})")
+    return json.loads(raw)
+
+
+def _invoke_genai_lambda(request_payload):
+    """Old path: invoke the GenAI Lambda directly (rollback only)."""
     try:
         response = lambda_client.invoke(
             FunctionName=GEN_AI_LAMBDA,
             InvocationType="RequestResponse",
-            Payload=json.dumps(
-                {
-                    "subject": subject,
-                    "description": description,
-                    "location": location,
-                    "category": category,
-                }
-            ),
+            Payload=json.dumps(request_payload),
         )
+    except boto3.exceptions.Boto3Error as e:
+        raise Exception(f"Failed to invoke GenAI Lambda: {e}") from e
+    return json.loads(response["Payload"].read())
 
-        payload = json.loads(response["Payload"].read())
+
+def get_ai_orgs(subject, description, location, category, auth_header=None):
+    """Ask GenAI for additional organizations.
+
+    Calls GenAI's API with the user's token (default), or the GenAI Lambda
+    directly when GENAI_MODE=invoke. The request and response JSON are the
+    same either way, so the parsing below is shared.
+    """
+    request_payload = {
+        "subject": subject,
+        "description": description,
+        "location": location,
+        "category": category,
+    }
+    try:
+        if GENAI_MODE == "invoke":
+            payload = _invoke_genai_lambda(request_payload)
+        else:
+            payload = _call_genai_api(request_payload, auth_header)
+
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        # Normally {"statusCode": 200, "body": {"organizations": [...]}}; accept
+        # a bare {"organizations": [...]} too.
+        if "statusCode" not in payload and "organizations" in payload:
+            payload = {"statusCode": 200, "body": payload}
+
         status_code = payload.get("statusCode")
 
         body = payload.get("body", {})
@@ -665,7 +826,7 @@ def get_ai_orgs(subject, description, location, category):
             return _empty_ai_frame()
 
         if status_code != 200:
-            raise Exception(f"GenAI Lambda returned error: {payload}")
+            raise Exception(f"GenAI returned error status {status_code}: {body}")
 
         org_records = body.get("organizations", [])
 
@@ -679,13 +840,8 @@ def get_ai_orgs(subject, description, location, category):
 
         return add_ai_geo_columns(orgs)
 
-    except boto3.exceptions.Boto3Error as e:
-        raise Exception(f"Failed to invoke GenAI Lambda: {e}") from e
-
-    except (KeyError, TypeError, json.JSONDecodeError) as e:
-        raise Exception(
-            f"Unexpected response structure from GenAI Lambda: {e}"
-        ) from e
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as e:
+        raise Exception(f"Unexpected response structure from GenAI: {e}") from e
 
 
 def merge_organizations(db_organizations, genAI_organizations):

@@ -5,6 +5,7 @@ from distance import (
     STATUS_ERROR,
     add_distances,
     build_geocoder,
+    describe_beneficiary_location,
     get_cache,
     resolve_beneficiary_point,
     sort_by_distance,
@@ -12,11 +13,14 @@ from distance import (
 )
 from helpers import (
     get_req_info,
+    GENAI_MODE,
     get_ai_orgs,
+    get_authorization_header,
     get_orgs_from_db,
     merge_organizations,
     get_beneficiary_location,
     get_beneficiary_location_candidates,
+    ensure_db_connection,
     load_city_coordinates,
     reset_db_connection,
 )
@@ -34,14 +38,24 @@ def _get_geocoder():
 
 
 def add_organization_distances(organizations, request_id, beneficiary_id, sort_by=None):
-    """Attach distance fields to every organization (issue #433).
+    """Attach distance fields to every organization (issue #433)."""
+    organizations, _ = add_distances_and_location(
+        organizations, request_id, beneficiary_id, sort_by=sort_by
+    )
+    return organizations
+
+
+def add_distances_and_location(organizations, request_id, beneficiary_id, sort_by=None):
+    """Distance fields for every organization, plus the beneficiary location.
 
     Distance is measured from the beneficiary/request location only. Any
-    failure here returns the organizations with distance = null instead of
-    failing the request.
+    failure here returns the organizations with distance = null (and a
+    location with display = null) instead of failing the request.
     """
+    location = None
     try:
-        session = GeocodeSession(_get_geocoder())
+        geocoder = _get_geocoder()
+        session = GeocodeSession(geocoder)
         candidates = get_beneficiary_location_candidates(request_id, beneficiary_id)
         beneficiary_point, beneficiary_status = resolve_beneficiary_point(
             candidates, session
@@ -56,20 +70,36 @@ def add_organization_distances(organizations, request_id, beneficiary_id, sort_b
         organizations = add_distances(
             organizations, beneficiary_point, beneficiary_status, session
         )
+        location = describe_beneficiary_location(
+            beneficiary_point, beneficiary_status, candidates, geocoder
+        )
+        print("beneficiary display location:", location["display"],
+              "from", location["display_source"])
 
         cache = get_cache()
         print(
             "geocode cache hits/misses:", cache.hits, cache.misses,
             "external calls:", session.external_calls,
+            "timed out:", session.timed_out_calls,
         )
     except Exception as e:  # noqa: BLE001
         print("distance calculation failed:", str(e))
         organizations = without_distance(organizations, STATUS_ERROR)
 
+    if location is None:
+        location = describe_beneficiary_location(None, STATUS_ERROR, [], None)
+
     if sort_by == "distance":
         organizations = sort_by_distance(organizations)
 
-    return organizations
+    return organizations, location
+
+
+def _wants_location(body):
+    value = body.get("include_beneficiary_location")
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes")
+    return bool(value)
 
 
 def lambda_handler(event, context):
@@ -95,6 +125,9 @@ def lambda_handler(event, context):
                     }
                 ),
             }
+
+        # Reconnect first if the warm container's DB connection was dropped.
+        ensure_db_connection()
 
         beneficiary_location, beneficiary_city = get_beneficiary_location(
             beneficiary_id
@@ -141,12 +174,15 @@ def lambda_handler(event, context):
         )
 
         # A GenAI failure must not hide the database organizations.
+        auth_header = get_authorization_header(event)
+        print("genai mode:", GENAI_MODE, "| user token present:", bool(auth_header))
         try:
             genai_organizations = get_ai_orgs(
                 subject,
                 description,
                 beneficiary_location,
                 category,
+                auth_header=auth_header,
             )
         except Exception as e:  # noqa: BLE001
             print("GenAI organizations unavailable, continuing with DB results:", str(e))
@@ -159,7 +195,7 @@ def lambda_handler(event, context):
 
         organizations = combined_list.to_dict(orient="records")
 
-        organizations = add_organization_distances(
+        organizations, beneficiary_location_info = add_distances_and_location(
             organizations,
             request_id,
             beneficiary_id,
@@ -168,13 +204,24 @@ def lambda_handler(event, context):
 
         print("organization count:", len(organizations))
 
+        # Default: the body is the organizations list, exactly as before, so the
+        # current app keeps working. With "include_beneficiary_location": true
+        # the body is an object that also carries the beneficiary's location.
+        if _wants_location(body):
+            response_body = {
+                "beneficiary_location": beneficiary_location_info,
+                "organizations": organizations,
+            }
+        else:
+            response_body = organizations
+
         return {
             "statusCode": 200,
             "headers": {
                 "Content-Type": "application/json",
                 "Access-Control-Allow-Origin": "*",
             },
-            "body": json.dumps(organizations),
+            "body": json.dumps(response_body),
         }
 
     except json.JSONDecodeError as e:

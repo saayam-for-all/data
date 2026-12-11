@@ -51,6 +51,8 @@ import os
 import re
 import struct
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -85,8 +87,12 @@ MISSING_LOCATION_TOKENS = {"", "n/a", "na", "none", "null", "unknown", "nan", "-
 
 DEFAULT_GEOCODE_BUDGET = 25          # external geocode calls per invocation
 DEFAULT_GEOCODE_TIME_BUDGET_S = 5.0  # wall-clock seconds spent geocoding
+DEFAULT_GEOCODE_CALL_TIMEOUT_S = 2.0  # max wait for ONE external call (capped by budget left)
+DEFAULT_GEOCODE_WORKERS = 4          # threads that run external calls
 DEFAULT_CITY_TABLE_RETRY_MAX_S = 60.0  # longest wait between retries of a failing cities load
 DEFAULT_CITY_TABLE_REFRESH_S = 6 * 3600.0  # reload a good cities table this often
+DEFAULT_CITY_TABLE_EMPTY_RECHECK_S = 60.0  # re-check an EMPTY cities table this often
+DEFAULT_NEAREST_CITY_MAX_MILES = 25.0  # beneficiary display: nearest city within this distance
 
 
 class LookupUnavailable(Exception):
@@ -112,6 +118,7 @@ class GeoPoint:
 class GeocodeResult:
     status: str                      # ok | not_found | deferred | error
     point: Optional[GeoPoint] = None
+    cacheable: bool = True           # False: don't remember this answer (see CityTableGeocoder)
 
 
 def _is_valid(lat: Any, lon: Any) -> bool:
@@ -254,8 +261,18 @@ class Geocoder:
         """Hook called once at the start of each Lambda invocation."""
 
     def geocode(self, address: Optional[str], city: Optional[str] = None,
-                state: Optional[str] = None) -> GeocodeResult:
+                state: Optional[str] = None,
+                timeout: Optional[float] = None) -> GeocodeResult:
+        """External providers should pass `timeout` (seconds) to their HTTP client.
+        GeocodeSession also enforces it, so a provider that ignores it can only
+        hold a background thread, never the response."""
         raise NotImplementedError
+
+    def nearest_city(self, point: "GeoPoint",
+                     max_miles: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """Reverse lookup for display: {'city', 'state', 'miles'} or None.
+        Only local providers implement it (no external calls for display)."""
+        return None
 
 
 class NoGeocoder(Geocoder):
@@ -263,7 +280,7 @@ class NoGeocoder(Geocoder):
 
     name = "none"
 
-    def geocode(self, address, city=None, state=None):
+    def geocode(self, address, city=None, state=None, timeout=None):
         return GeocodeResult(STATUS_DEFERRED)
 
 
@@ -300,9 +317,13 @@ class CityTableGeocoder(Geocoder):
         self._rows_loader = rows_loader
         self._by_city_state: Optional[Dict[Tuple[str, str], GeoPoint]] = None
         self._by_city: Dict[str, Optional[GeoPoint]] = {}
+        # 1-degree grid cell -> [(point, city, state)] for nearest_city()
+        self._grid: Dict[Tuple[int, int], List[Tuple[GeoPoint, str, Optional[str]]]] = {}
         self.retry_max_s = float(os.environ.get("CITY_TABLE_RETRY_MAX_S",
                                                 DEFAULT_CITY_TABLE_RETRY_MAX_S)
                                  if retry_max_s is None else retry_max_s)
+        self.empty_recheck_s = float(os.environ.get("CITY_TABLE_EMPTY_RECHECK_S",
+                                                    DEFAULT_CITY_TABLE_EMPTY_RECHECK_S))
         self.refresh_s = float(os.environ.get("CITY_TABLE_REFRESH_S",
                                               DEFAULT_CITY_TABLE_REFRESH_S)
                                if refresh_s is None else refresh_s)
@@ -329,8 +350,12 @@ class CityTableGeocoder(Geocoder):
     def _load(self) -> None:
         """Make sure lookup data is available, or raise LookupUnavailable."""
         now = time.time()   # wall clock: these timers span Lambda freezes (see class doc)
+        # A loaded-but-EMPTY table (e.g. dev before cities is populated) is
+        # re-checked every minute, so distances appear soon after it's filled.
+        max_age = (self.refresh_s if self._by_city_state
+                   else min(self.refresh_s, self.empty_recheck_s))
         fresh = (self._by_city_state is not None
-                 and now - self._loaded_at < self.refresh_s)
+                 and now - self._loaded_at < max_age)
         if fresh:
             return
         if self._attempted_this_request or now < self._next_attempt:
@@ -349,9 +374,11 @@ class CityTableGeocoder(Geocoder):
                 logger.warning("cities refresh failed, keeping previous data: %s", exc)
                 return
             raise LookupUnavailable(f"cities table unavailable: {exc}") from exc
-        if not rows and self._by_city_state is not None:
-            # An empty refresh after a good load isn't a real answer (the table is
-            # probably being reloaded). Treat it like a failure: keep the old data.
+        if not rows and self._by_city_state:
+            # An empty refresh after a good, NON-empty load isn't a real answer (the
+            # table is probably being reloaded). Treat it like a failure: keep the old
+            # data. If the table was already empty on the first load there's nothing
+            # to keep, so 0 rows is simply the current answer (no warning, no retries).
             self._failures += 1
             self._next_attempt = now + self._retry_delay()
             logger.warning("cities refresh returned 0 rows (%d in a row); keeping previous "
@@ -365,6 +392,7 @@ class CityTableGeocoder(Geocoder):
     def _index(self, rows: Iterable[Dict[str, Any]]) -> None:
         by_city_state: Dict[Tuple[str, str], GeoPoint] = {}
         by_city: Dict[str, Optional[GeoPoint]] = {}
+        grid: Dict[Tuple[int, int], List[Tuple[GeoPoint, str, Optional[str]]]] = {}
         for row in rows:
             lat = row.get("lattitude", row.get("latitude"))
             point = _make_point(lat, row.get("longitude"), "cities", approximate=True)
@@ -382,7 +410,9 @@ class CityTableGeocoder(Geocoder):
                         by_city_state[(city_key, self._key(short))] = point
             # City alone is only trusted when the name is unambiguous.
             by_city[city_key] = point if city_key not in by_city else None
-        self._by_city_state, self._by_city = by_city_state, by_city
+            grid.setdefault(_cell(point), []).append(
+                (point, str(city).strip(), _state_label(row)))
+        self._by_city_state, self._by_city, self._grid = by_city_state, by_city, grid
 
     def _lookup(self, city: Any, state: Any) -> Optional[GeoPoint]:
         if is_blank(city):
@@ -401,7 +431,7 @@ class CityTableGeocoder(Geocoder):
             return None   # a state was given and did not match - don't guess
         return self._by_city.get(city_key)
 
-    def geocode(self, address, city=None, state=None):
+    def geocode(self, address, city=None, state=None, timeout=None):
         try:
             self._load()
         except LookupUnavailable:
@@ -419,7 +449,54 @@ class CityTableGeocoder(Geocoder):
                 point = self._lookup(parts[i], state_part)
                 if point:
                     return GeocodeResult(STATUS_OK, point)
-        return GeocodeResult(STATUS_NOT_FOUND)
+        # With an empty cities table every address is "not found", but that answer
+        # will change as soon as the table is filled, so don't let it be cached.
+        return GeocodeResult(STATUS_NOT_FOUND, cacheable=bool(self._by_city_state))
+
+
+    def nearest_city(self, point, max_miles=None):
+        """Closest city in the cities table to `point`, if within `max_miles`.
+
+        Used to show a readable beneficiary location ("Sunnyvale, CA") when we
+        only have coordinates. Never raises; returns None if the table is
+        unavailable, empty, or no city is close enough.
+        """
+        if point is None:
+            return None
+        limit = DEFAULT_NEAREST_CITY_MAX_MILES if max_miles is None else max_miles
+        try:
+            self._load()
+        except LookupUnavailable:
+            return None
+        if not self._grid:
+            return None
+        lat_cell, lon_cell = _cell(point)
+        # 25 miles is under 1 degree of latitude, and under 1 degree of longitude
+        # below ~69 degrees latitude, so the 3x3 cells around the point are enough.
+        best = None
+        for dlat in (-1, 0, 1):
+            for dlon in (-1, 0, 1):
+                for city_point, city, state in self._grid.get((lat_cell + dlat, lon_cell + dlon), ()):
+                    miles = haversine_miles(point, city_point)
+                    if miles <= limit and (best is None or miles < best["miles"]):
+                        best = {"city": city, "state": state, "miles": round(miles, 1)}
+        return best
+
+
+def _cell(point: "GeoPoint") -> Tuple[int, int]:
+    return int(math.floor(point.lat)), int(math.floor(point.lon))
+
+
+def _state_label(row: Dict[str, Any]) -> Optional[str]:
+    """'US-CA' -> 'CA'; else the state code, id or name, whichever is there."""
+    code = row.get("state_code")
+    if not is_blank(code):
+        code = str(code).strip()
+        return code.split("-", 1)[1] if "-" in code else code
+    for field in ("state_id", "state_name"):
+        if not is_blank(row.get(field)):
+            return str(row.get(field)).strip()
+    return None
 
 
 class ChainGeocoder(Geocoder):
@@ -434,17 +511,29 @@ class ChainGeocoder(Geocoder):
         self.name = "+".join(p.name for p in self.providers)
         self.external = any(p.external for p in self.providers)
 
-    def geocode(self, address, city=None, state=None):
+    def geocode(self, address, city=None, state=None, timeout=None):
+        # Used only outside a GeocodeSession; the session walks the chain itself
+        # so it can apply the budget and timeout to external providers only.
         statuses = []
+        cacheable = True
         for provider in self.providers:
-            result = provider.geocode(address, city, state)
+            result = provider.geocode(address, city, state, timeout=timeout)
             if result.status == STATUS_OK:
                 return result
             statuses.append(result.status)
+            cacheable = cacheable and result.cacheable
         for status in (STATUS_ERROR, STATUS_DEFERRED):
             if status in statuses:
                 return GeocodeResult(status)
-        return GeocodeResult(STATUS_NOT_FOUND)
+        return GeocodeResult(STATUS_NOT_FOUND, cacheable=cacheable)
+
+    def nearest_city(self, point, max_miles=None):
+        for provider in self.providers:
+            if not provider.external:
+                found = provider.nearest_city(point, max_miles)
+                if found:
+                    return found
+        return None
 
 
 # name -> factory(context) -> Geocoder. context carries e.g. the cities loader.
@@ -532,6 +621,8 @@ class CoordinateCache:
         return None
 
     def set(self, key: str, result: GeocodeResult) -> None:
+        if not result.cacheable:
+            return
         if result.status == STATUS_OK:
             self._put(key, result, self.ttl_s)
             if self.backend is not None:
@@ -559,20 +650,65 @@ def get_cache() -> CoordinateCache:
 # --------------------------------------------------------------------------- #
 # geocode_address: the single entry point the issue asks for
 # --------------------------------------------------------------------------- #
+_EXECUTOR: Optional[ThreadPoolExecutor] = None
+
+
+def _executor() -> ThreadPoolExecutor:
+    """Shared pool for external geocoding calls (created on first use)."""
+    global _EXECUTOR
+    if _EXECUTOR is None:
+        workers = int(os.environ.get("GEOCODE_WORKERS", DEFAULT_GEOCODE_WORKERS))
+        _EXECUTOR = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="geocode")
+    return _EXECUTOR
+
+
 class GeocodeSession:
-    """One invocation's geocoding: cache first, then provider, within a budget."""
+    """One invocation's geocoding: cache first, then providers, within a hard budget.
+
+    Budget rules (issue #433 review, step 4):
+      * Local providers (cities table) run inline and never use the budget.
+      * Each EXTERNAL call runs on a worker thread and we wait at most
+        min(GEOCODE_CALL_TIMEOUT_S, time left in GEOCODE_TIME_BUDGET_S).
+        If it doesn't answer in time we stop waiting and report "deferred";
+        a hung provider can keep a worker thread busy, but not the response.
+      * Once the time or GEOCODE_MAX_CALLS budget is used up, remaining
+        external lookups are "deferred" immediately.
+      * deferred / error are never cached, so they are retried next request.
+    """
 
     def __init__(self, geocoder: Geocoder, cache: Optional[CoordinateCache] = None,
-                 max_calls: Optional[int] = None, time_budget_s: Optional[float] = None):
+                 max_calls: Optional[int] = None, time_budget_s: Optional[float] = None,
+                 call_timeout_s: Optional[float] = None):
         self.geocoder = geocoder
+        self.providers = list(geocoder.providers) if isinstance(geocoder, ChainGeocoder) \
+            else [geocoder]
         self.cache = cache or _CACHE
         self.max_calls = int(os.environ.get("GEOCODE_MAX_CALLS", DEFAULT_GEOCODE_BUDGET)
                              if max_calls is None else max_calls)
         budget = (os.environ.get("GEOCODE_TIME_BUDGET_S", DEFAULT_GEOCODE_TIME_BUDGET_S)
                   if time_budget_s is None else time_budget_s)
+        self.call_timeout_s = float(
+            os.environ.get("GEOCODE_CALL_TIMEOUT_S", DEFAULT_GEOCODE_CALL_TIMEOUT_S)
+            if call_timeout_s is None else call_timeout_s)
         self.deadline = time.monotonic() + float(budget)
         self.external_calls = 0
+        self.timed_out_calls = 0
         geocoder.begin_request()
+
+    def _call_external(self, provider: Geocoder, address, city, state) -> GeocodeResult:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0 or self.external_calls >= self.max_calls:
+            return GeocodeResult(STATUS_DEFERRED)
+        timeout = min(self.call_timeout_s, remaining)
+        self.external_calls += 1
+        future = _executor().submit(provider.geocode, address, city, state, timeout=timeout)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeout:
+            self.timed_out_calls += 1
+            future.cancel()   # no-op if already running; we just stop waiting
+            logger.warning("geocoder %s timed out after %.1f s", provider.name, timeout)
+            return GeocodeResult(STATUS_DEFERRED)
 
     def geocode_address(self, address: Optional[str], city: Optional[str] = None,
                         state: Optional[str] = None) -> GeocodeResult:
@@ -584,20 +720,30 @@ class GeocodeSession:
         if cached is not None:
             return cached
 
-        if self.geocoder.external:
-            if self.external_calls >= self.max_calls or time.monotonic() > self.deadline:
-                return GeocodeResult(STATUS_DEFERRED)
-            self.external_calls += 1
+        statuses = []
+        cacheable = True
+        for provider in self.providers:
+            try:
+                if provider.external:
+                    result = self._call_external(provider, address, city, state)
+                else:
+                    result = provider.geocode(address, city, state)
+            except Exception as exc:  # noqa: BLE001 - a provider failure is a status
+                logger.warning("geocoder %s failed for %r: %s", provider.name, address, exc)
+                result = GeocodeResult(STATUS_ERROR)
+            if result.status not in DISTANCE_STATUSES:
+                result = GeocodeResult(STATUS_ERROR)
+            if result.status == STATUS_OK and result.point is not None:
+                self.cache.set(key, result)
+                return result
+            statuses.append(result.status)
+            cacheable = cacheable and result.cacheable
 
-        try:
-            result = self.geocoder.geocode(address, city, state)
-        except Exception as exc:  # noqa: BLE001 - a provider failure is a status, not a crash
-            logger.warning("geocoding failed for %r: %s", address, exc)
-            return GeocodeResult(STATUS_ERROR)
-
-        if result.status not in DISTANCE_STATUSES:
-            result = GeocodeResult(STATUS_ERROR)
-        self.cache.set(key, result)
+        for status in (STATUS_ERROR, STATUS_DEFERRED):
+            if status in statuses:
+                return GeocodeResult(status)          # not cached: retried later
+        result = GeocodeResult(STATUS_NOT_FOUND, cacheable=cacheable)
+        self.cache.set(key, result)                   # cached unless from an empty cities table
         return result
 
 
@@ -616,6 +762,7 @@ class LocationCandidate:
     city: Optional[str] = None
     state: Optional[str] = None
     lookup_failed: bool = False   # the DB query for this step failed (-> "error")
+    display: Optional[str] = None  # city-level text to show users, e.g. "San Jose, CA"
 
 
 def resolve_beneficiary_point(candidates: Sequence[LocationCandidate],
@@ -653,6 +800,54 @@ def resolve_beneficiary_point(candidates: Sequence[LocationCandidate],
         if status in seen:
             return None, status
     return None, STATUS_UNKNOWN_LOCATION
+
+
+def describe_beneficiary_location(point: Optional[GeoPoint], status: str,
+                                  candidates: Sequence[LocationCandidate],
+                                  geocoder: Optional[Geocoder] = None) -> Dict[str, Any]:
+    """Readable beneficiary location for the app (shown above the org list).
+
+    City level only ("Sunnyvale, CA"), never a street address, because volunteers
+    see this for other people's requests. Coordinates are rounded to 2 decimals
+    (about 1 km). Sources, in order:
+      1. the place the distance point came from, if it was text ("Oakland, CA"
+         or the profile's city);
+      2. otherwise (stored coordinates), the nearest city in the cities table
+         within DEFAULT_NEAREST_CITY_MAX_MILES;
+      3. otherwise the beneficiary profile's city.
+    `display` is None when none of these exist; the app then shows
+    "Not available".
+    """
+    summary: Dict[str, Any] = {
+        "display": None, "city": None, "state": None, "display_source": None,
+        "status": status, "source": None, "latitude": None, "longitude": None,
+        "approximate": None,
+    }
+
+    def _use(display, city, state, source):
+        summary.update(display=display, city=city, state=state, display_source=source)
+
+    if point is not None:
+        summary.update(source=point.source, latitude=round(point.lat, 2),
+                       longitude=round(point.lon, 2), approximate=bool(point.approximate))
+        origin = next((c for c in candidates if c.source == point.source), None)
+        if origin is not None and origin.coordinates is None and \
+                not is_blank(origin.display or origin.address):
+            _use(origin.display or origin.address, origin.city, origin.state, origin.source)
+        elif geocoder is not None:
+            try:
+                near = geocoder.nearest_city(point)
+            except Exception as exc:  # noqa: BLE001  (display must never break the response)
+                logger.warning("nearest city lookup failed: %s", exc)
+                near = None
+            if near:
+                _use(join_parts([near["city"], near["state"]]), near["city"], near["state"],
+                     "cities.nearest")
+    if summary["display"] is None:
+        profile = next((c for c in candidates if not is_blank(c.display)), None)
+        if profile is not None:
+            _use(profile.display, profile.city, profile.state, profile.source)
+    return summary
 
 
 # --------------------------------------------------------------------------- #
