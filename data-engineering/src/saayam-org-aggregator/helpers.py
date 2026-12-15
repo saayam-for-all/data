@@ -284,6 +284,7 @@ def get_beneficiary_location_candidates(request_id, beneficiary_id):
                 address=address,
                 city=profile.get("city_name"),
                 state=profile.get("state_id"),
+                state_name=profile.get("state_name"),
             )
         )
 
