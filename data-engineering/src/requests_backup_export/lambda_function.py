@@ -46,6 +46,7 @@ import os
 import time
 import traceback
 import uuid
+import tempfile
 from datetime import datetime, timezone
 
 import boto3
@@ -146,9 +147,11 @@ def build_query(cfg, columns):
     select, out = [], []
     for c in columns:
         if c in geom:
-            # Decoded here so the file holds POINT(lon lat) instead of PostGIS
-            # hex. Nothing downstream has to know about EWKB.
-            select.append(f"ST_AsText(r.{qi(c)}) AS {qi(c)}")
+            # Preserve geometry type, SRID and full coordinate precision.
+            # Hex-encoded EWKB supports lossless geometry restoration.
+            select.append(
+                f"encode(ST_AsEWKB(r.{qi(c)}, 'NDR'), 'hex') AS {qi(c)}"
+            )
         else:
             select.append(f"r.{qi(c)} AS {qi(c)}")
         out.append(c)
@@ -178,143 +181,392 @@ def build_query(cfg, columns):
     return sql, out
 
 
+def normalize_timestamp(value):
+    """Normalize a timestamp to a timezone-naive UTC datetime."""
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        dt = datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")
+        )
+
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+    return dt
+
+
+def build_object_key(table, lo, hi):
+    """Generate a deterministic S3 key from the backup window."""
+    lo = normalize_timestamp(lo)
+    hi = normalize_timestamp(hi)
+
+    if hi < lo:
+        raise ValueError("Backup window end precedes its start.")
+
+    start_tag = lo.strftime("%Y%m%dT%H%M%S%f")
+    end_tag = hi.strftime("%Y%m%dT%H%M%S%f")
+
+    day = hi.strftime("%Y-%m-%d")
+    ext = "csv.gz" if COMPRESS == "gzip" else "csv"
+
+    return (
+        f"{PREFIX}/{table}/ingest_date={day}/"
+        f"{table}_{start_tag}_{end_tag}.{ext}"
+    )
+
+def validate_backup_destination():
+    """Reject destinations outside the approved backup location."""
+    expected_bucket = "saayam-virginia-archive"
+    expected_prefix = "backup"
+
+    if BUCKET != expected_bucket:
+        raise RuntimeError(
+            "Full-fidelity export is restricted to the backup bucket."
+        )
+
+    if PREFIX != expected_prefix:
+        raise RuntimeError(
+            "Full-fidelity export is restricted to the backup prefix."
+        )
+
+    if STREAM != "backup":
+        raise RuntimeError(
+            "Full-fidelity export requires the backup stream."
+        )
+
+
 def handler(event, context):
     global RUN_ID
+
     RUN_ID = getattr(context, "aws_request_id", None) or uuid.uuid4().hex
     event = event or {}
     triggered_by = event.get("triggered_by", "eventbridge")
     started = datetime.now(timezone.utc)
 
+    validate_backup_destination()
+
     cfg = load_config()
     schema, table = cfg["schema"], cfg["table"]
     ts_col = cfg["timestamp_column"]
-    log("invocation_start", triggered_by=triggered_by, bucket=BUCKET,
-        schema=schema, table=table, state_store=state_mod.STORE)
 
-    conn = connect(get_db_config())
-    st = state_mod.build(conn=conn, s3=s3, bucket=BUCKET, invocation=RUN_ID)
+    conn = None
+    st = None
+    path = None
+    lo = None
+    hi = None
+
+    def timestamp_now():
+        return datetime.now(timezone.utc).replace(
+            tzinfo=None
+        ).isoformat(sep=" ", timespec="milliseconds")
+
+    started_at = started.replace(
+        tzinfo=None
+    ).isoformat(sep=" ", timespec="milliseconds")
+
+    log(
+        "invocation_start",
+        triggered_by=triggered_by,
+        bucket=BUCKET,
+        schema=schema,
+        table=table,
+        state_store=state_mod.STORE
+    )
+
     try:
+        # Reject incomplete explicit windows.
+        has_from = "from" in event
+        has_to = "to" in event
+
+        if has_from != has_to:
+            raise ValueError(
+                "Explicit export requires both 'from' and 'to'."
+            )
+
+        explicit = has_from and has_to
+
+        if explicit:
+            lo = normalize_timestamp(event["from"])
+            hi = normalize_timestamp(event["to"])
+
+            if lo > hi:
+                raise ValueError(
+                    "Backup window start is ahead of its end."
+                )
+
+        conn = connect(get_db_config())
+
+        # Count and extraction must use the same snapshot.
+        conn.run("BEGIN ISOLATION LEVEL REPEATABLE READ")
+
+        st = state_mod.build(
+            conn=conn,
+            s3=s3,
+            bucket=BUCKET,
+            invocation=RUN_ID
+        )
+
+        persist = not explicit
+
+        if persist:
+            if not st.durable:
+                raise RuntimeError(
+                    "Incremental export requires a durable state store."
+                )
+
+            lo = st.get_watermark(table, STREAM)
+            lo = normalize_timestamp(
+                lo or cfg["initial_value"]
+            )
+
+            hi = conn.run(
+                "SELECT (now() AT TIME ZONE 'UTC') "
+                "- make_interval(mins => :m)",
+                m=int(cfg.get("lag_minutes", 5))
+            )[0][0]
+
+            hi = normalize_timestamp(hi)
+
+        if lo > hi:
+            raise RuntimeError(
+                f"Backup window start {lo} is ahead of end {hi}."
+            )
+
         columns = source_columns(conn, schema, table)
         sql, out_cols = build_query(cfg, columns)
 
-        # A new *_id column that nobody mapped exports as a bare number. Not
-        # fatal, a missing label is better than a failed backup, but say so.
-        known = ({j["column"] for j in cfg["joins"]}
-                 | set(cfg.get("expected_unjoined", []))
-                 | {cfg["key_column"]})
-        unmapped = [c for c in columns if c.endswith("_id") and c not in known]
+        known = (
+            {j["column"] for j in cfg["joins"]}
+            | set(cfg.get("expected_unjoined", []))
+            | {cfg["key_column"]}
+        )
+
+        unmapped = [
+            c for c in columns
+            if c.endswith("_id") and c not in known
+        ]
+
         if unmapped:
-            log("unmapped_reference_columns", columns=unmapped,
-                note="exported as raw identifiers, no readable label")
+            log(
+                "unmapped_reference_columns",
+                columns=unmapped,
+                note="exported as raw identifiers, no readable label"
+            )
 
-        if event.get("from") and event.get("to"):
-            lo, hi, persist = event["from"], event["to"], False
-        else:
-            if not st.durable:
-                raise RuntimeError(
-                    "STATE_STORE=none has no watermark, so an incremental run has no "
-                    "safe lower bound. Pass an explicit \"from\" and \"to\", or configure "
-                    "a durable state store.")
-            lo = st.get_watermark(table, STREAM) or cfg["initial_value"]
-            hi = conn.run("SELECT (now() AT TIME ZONE 'UTC') - make_interval(mins => :m)",
-                          m=int(cfg.get("lag_minutes", 5)))[0][0]
-            persist = True
-            if str(lo) > str(hi):
-                raise RuntimeError(
-                    f"watermark {lo} is ahead of bound {hi}. Refusing to run. "
-                    "Check for future-dated timestamps.")
-
+        # Count records using the same transaction snapshot.
         n = conn.run(
             f"SELECT count(*) FROM {qi(schema)}.{qi(table)} r "
-            f"WHERE r.{qi(ts_col)} > :lo AND r.{qi(ts_col)} <= :hi", lo=lo, hi=hi)[0][0]
+            f"WHERE r.{qi(ts_col)} > :lo "
+            f"AND r.{qi(ts_col)} <= :hi",
+            lo=lo,
+            hi=hi
+        )[0][0]
 
         if n == 0:
             if persist:
                 st.touch(table, STREAM)
-            # Log empty runs too. Without a row, "fired and found nothing" and
-            # "never fired" look the same.
-            st.log_run({"invocation": RUN_ID, "table": table, "stream": STREAM,
-                        "status": "nothing_to_do", "triggered_by": triggered_by,
-                        "range_from": lo, "range_to": hi, "source_rows": 0,
-                        "rows_written": 0, "bytes": 0,
-                        "started_at": started.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds"),
-                        "finished_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")})
-            st.flush()
-            log("done", status="nothing_to_do", rows=0, range_from=lo, range_to=hi)
-            return {"status": "nothing_to_do", "rows": 0}
 
-        tag = lambda v: str(v).replace("-", "").replace(":", "").replace(" ", "T")[:15]
+            st.log_run({
+                "invocation": RUN_ID,
+                "table": table,
+                "stream": STREAM,
+                "status": "nothing_to_do",
+                "triggered_by": triggered_by,
+                "range_from": lo,
+                "range_to": hi,
+                "source_rows": 0,
+                "rows_written": 0,
+                "bytes": 0,
+                "started_at": started_at,
+                "finished_at": timestamp_now()
+            })
+
+            st.flush()
+            conn.run("COMMIT")
+
+            log(
+                "done",
+                status="nothing_to_do",
+                rows=0,
+                range_from=lo,
+                range_to=hi
+            )
+
+            return {
+                "status": "nothing_to_do",
+                "rows": 0
+            }
+
+        # Deterministic object key for the selected window.
         ext = "csv.gz" if COMPRESS == "gzip" else "csv"
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        key = (f"{PREFIX}/{table}/ingest_date={day}/"
-               f"{table}_{tag(lo)}_{tag(hi)}.{ext}")
+        key = build_object_key(table, lo, hi)
 
         t0 = time.time()
+
         rows = conn.run(sql, lo=lo, hi=hi)
 
-        path = f"/tmp/{uuid.uuid4().hex}.{ext}"
+        # Secure, cross-platform temporary file.
+        fd, path = tempfile.mkstemp(suffix=f".{ext}")
+        os.close(fd)
+
         written = 0
-        # gzip.open stamps the current time into the header, so two runs over
-        # the same window would produce different bytes for identical rows.
-        # mtime=0 and an empty filename make the output deterministic, which is
-        # what lets a rerun be checked byte for byte.
-        raw = open(path, "wb")
-        try:
-            if COMPRESS == "gzip":
-                gz = gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0)
-                fh = io.TextIOWrapper(gz, encoding="utf-8", newline="")
-            else:
-                gz = None
-                fh = io.TextIOWrapper(raw, encoding="utf-8", newline="")
-            w = csv.writer(fh, quoting=csv.QUOTE_MINIMAL, lineterminator="\n")
-            w.writerow(out_cols)
-            for r in rows:
-                w.writerow(r)
-                written += 1
-            fh.flush()
-            fh.detach()
-            if gz is not None:
-                gz.close()
-        finally:
-            raw.close()
+
+        def write_rows(fh):
+            writer = csv.writer(
+                fh,
+                quoting=csv.QUOTE_NOTNULL,
+                lineterminator="\r\n"
+            )
+
+            writer.writerow(out_cols)
+
+            count = 0
+            for row in rows:
+                writer.writerow(row)
+                count += 1
+
+            return count
+
+        if COMPRESS == "gzip":
+            with open(path, "wb") as raw:
+                with gzip.GzipFile(
+                    filename="",
+                    mode="wb",
+                    fileobj=raw,
+                    mtime=0
+                ) as gz:
+                    with io.TextIOWrapper(
+                        gz,
+                        encoding="utf-8",
+                        newline=""
+                    ) as fh:
+                        written = write_rows(fh)
+        else:
+            with open(
+                path,
+                "w",
+                encoding="utf-8",
+                newline=""
+            ) as fh:
+                written = write_rows(fh)
 
         size = os.path.getsize(path)
-        if written != n:
-            os.remove(path)
-            raise RuntimeError(f"counted {n} rows but wrote {written}. "
-                               "Not advancing the watermark.")
 
+        # Never advance the watermark after a count mismatch.
+        if written != n:
+            raise RuntimeError(
+                f"Counted {n} rows but wrote {written}. "
+                "Not advancing the watermark."
+            )
+
+        # Upload must succeed before advancing the watermark.
         s3.upload_file(path, BUCKET, key)
-        os.remove(path)
 
         if persist:
-            st.set_watermark(table, STREAM, hi)   # only after the upload is confirmed
+            st.set_watermark(table, STREAM, hi)
 
-        rec = {"invocation": RUN_ID, "table": table, "stream": STREAM,
-               "status": "success", "triggered_by": triggered_by,
-               "range_from": lo, "range_to": hi, "s3_key": key,
-               "source_rows": n, "rows_written": written, "bytes": size,
-               "columns_dropped": 0, "columns_masked": 0,
-               "seconds": round(time.time() - t0, 2),
-               "started_at": started.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds"),
-               "finished_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")}
+        rec = {
+            "invocation": RUN_ID,
+            "table": table,
+            "stream": STREAM,
+            "status": "success",
+            "triggered_by": triggered_by,
+            "range_from": lo,
+            "range_to": hi,
+            "s3_key": key,
+            "source_rows": n,
+            "rows_written": written,
+            "bytes": size,
+            "columns_dropped": 0,
+            "columns_masked": 0,
+            "seconds": round(time.time() - t0, 2),
+            "started_at": started_at,
+            "finished_at": timestamp_now()
+        }
+
         st.log_run(rec)
         st.flush()
-        log("done", **{k: v for k, v in rec.items() if k != "invocation"})
-        return {"status": "success", "rows": written, "key": key, "columns": len(out_cols)}
+
+        # Commit PostgreSQL bookkeeping only after successful upload.
+        conn.run("COMMIT")
+
+        log(
+            "done",
+            **{
+                k: v for k, v in rec.items()
+                if k != "invocation"
+            }
+        )
+
+        return {
+            "status": "success",
+            "rows": written,
+            "key": key,
+            "columns": len(out_cols)
+        }
 
     except Exception as exc:
-        log("failed", error=str(exc), traceback=traceback.format_exc(limit=3))
-        try:
-            st.log_run({"invocation": RUN_ID, "table": cfg.get("table"), "stream": STREAM,
-                        "status": "failed", "triggered_by": triggered_by, "error": str(exc),
-                        "started_at": started.replace(tzinfo=None).isoformat(sep=" ", timespec="milliseconds")})
-            st.flush()
-        except Exception:
-            pass
+
+        if conn is not None:
+            try:
+                conn.run("ROLLBACK")
+            except Exception:
+                pass
+
+        log(
+            "failed",
+            error=str(exc),
+            traceback=traceback.format_exc(limit=3)
+        )
+
+        # Record failure separately from the rolled-back transaction.
+        if conn is not None and st is not None:
+            try:
+                conn.run("BEGIN")
+
+                failure_state = state_mod.build(
+                    conn=conn,
+                    s3=s3,
+                    bucket=BUCKET,
+                    invocation=RUN_ID
+                )
+
+                failure_state.log_run({
+                    "invocation": RUN_ID,
+                    "table": table,
+                    "stream": STREAM,
+                    "status": "failed",
+                    "triggered_by": triggered_by,
+                    "range_from": lo,
+                    "range_to": hi,
+                    "error": str(exc),
+                    "started_at": started_at,
+                    "finished_at": timestamp_now()
+                })
+
+                conn.run("COMMIT")
+
+            except Exception:
+                try:
+                    conn.run("ROLLBACK")
+                except Exception:
+                    pass
+
         raise
+
     finally:
-        conn.close()
+        # Remove temporary files on success and failure.
+        if path is not None:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                log("temp_cleanup_failed", error=str(exc))
+
+        if conn is not None:
+            conn.close()
 
 
-lambda_handler = handler      # the repo convention is lambda_handler
+lambda_handler = handler

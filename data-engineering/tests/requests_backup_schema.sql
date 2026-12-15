@@ -1,11 +1,17 @@
 -- Local test schema. Mirrors virginia_dev_saayam_rdbms.
--- PostGIS is not available here, so geometry is stubbed as text and ST_AsText
--- is a pass-through. The production query text is therefore unchanged.
+-- PostGIS is not available in this local test database.
+-- Geometry is stubbed as text for functional testing only.
+-- Real EWKB fidelity must be validated against PostGIS separately.
 CREATE SCHEMA virginia_dev_saayam_rdbms;
 SET search_path TO virginia_dev_saayam_rdbms, public;
 
 CREATE DOMAIN public.geometry AS text;
 CREATE FUNCTION public.st_astext(text) RETURNS text AS $$ SELECT $1 $$ LANGUAGE sql IMMUTABLE;
+CREATE FUNCTION public.st_asewkb(text, text)
+RETURNS bytea
+AS $$
+    SELECT convert_to($1, 'UTF8')
+$$ LANGUAGE sql IMMUTABLE STRICT;
 
 CREATE TABLE help_categories (
     cat_id varchar(50) PRIMARY KEY, cat_name varchar(100) NOT NULL,

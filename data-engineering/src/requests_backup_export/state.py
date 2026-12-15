@@ -53,12 +53,20 @@ class PostgresState(StateStore):
         self.conn = conn
 
     def get_watermark(self, table, stream):
-        # FOR UPDATE so two overlapping runs of the same stream cannot read the
-        # same starting point and export the same rows twice.
+        # Ensure the watermark row exists before acquiring its lock.
+        self.conn.run(
+            f"INSERT INTO {WM_TABLE} (source_table, stream) "
+            "VALUES (:t, :s) "
+            "ON CONFLICT (source_table, stream) DO NOTHING",
+            t=table, s=stream
+        )
+
         r = self.conn.run(
             f"SELECT last_value_at FROM {WM_TABLE} "
             "WHERE source_table = :t AND stream = :s FOR UPDATE",
-            t=table, s=stream)
+            t=table, s=stream
+        )
+
         return r[0][0] if r else None
 
     def set_watermark(self, table, stream, value):
@@ -77,6 +85,7 @@ class PostgresState(StateStore):
             "WHERE source_table = :t AND stream = :s", t=table, s=stream)
 
     def log_run(self, rec):
+        self.conn.run("SAVEPOINT archive_run_log_sp")
         try:
             self.conn.run(
                 f"""INSERT INTO {LOG_TABLE}
@@ -95,9 +104,13 @@ class PostgresState(StateStore):
                 s=rec.get("status"), e=rec.get("error"),
                 tb=rec.get("triggered_by"))
         except Exception as exc:
-            # The CloudWatch line has already been written. Don't fail the run
-            # because the log insert failed.
-            print(json.dumps({"event": "log_insert_failed", "error": str(exc)}))
+            self.conn.run("ROLLBACK TO SAVEPOINT archive_run_log_sp")
+            print(json.dumps({
+                "event": "log_insert_failed",
+                "error": str(exc)
+            }))
+        finally:
+            self.conn.run("RELEASE SAVEPOINT archive_run_log_sp")
 
 
 class S3State(StateStore):
@@ -122,7 +135,7 @@ class S3State(StateStore):
 
     def get_watermark(self, table, stream):
         e = self.doc["tables"].get(self._k(table, stream))
-        return e["last_value"] if e else None
+        return e.get("last_value") if e else None
 
     def set_watermark(self, table, stream, value):
         self.doc["tables"][self._k(table, stream)] = {

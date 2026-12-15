@@ -34,8 +34,18 @@ The ID is kept, not replaced. It is the join key back to the source, labels can
 be renamed later while IDs don't change, and once the archive is the only copy
 you can't recover a column you dropped.
 
-`req_loc` and `created_loc` go through `ST_AsText`, so the file holds
-`POINT(-122.036349 37.3688301)` rather than PostGIS hex.
+`req_loc` and `created_loc` are exported as hex-encoded Extended
+Well-Known Binary (EWKB), preserving coordinate precision, SRID,
+dimensionality, empty geometries and SQL NULL values.
+
+Restore geometry using:
+
+    ST_GeomFromEWKB(decode(geometry_hex, 'hex'))
+
+CSV output uses UTF-8 and csv.QUOTE_NOTNULL to distinguish SQL NULL
+from empty strings while preserving Unicode, whitespace, commas,
+quotes and embedded newlines.
+
 
 `users` is not joined. There is no readable label for a person that isn't their
 identity, and joining it would copy a name into every request that person ever
@@ -47,9 +57,16 @@ filed. The three user ID columns are exported as-is.
 read watermark -> select the window -> upload to S3 -> advance watermark, log
 ```
 
-The watermark moves last, so a run that dies partway through leaves it where it
-was and the next run recomputes the identical window. The S3 key is derived
-from the window, so a repeat overwrites the same object instead of duplicating.
+The PostgreSQL watermark advances only after a successful upload.
+Source counting and extraction use a repeatable-read transaction.
+
+Object keys are derived from both window boundaries at microsecond
+precision. Explicit replay of the same window against unchanged
+source data produces the same key and compressed bytes.
+
+Incremental retries may calculate a different upper bound.
+Recovery after a successful S3 upload followed by a failed database
+commit requires reconciliation.
 
 The window is half-open, `(lo, hi]`, so a row whose timestamp sits exactly on a
 bound belongs to exactly one run.
@@ -87,17 +104,49 @@ STATE_STORE=postgres INLINE_DB_CREDS=1 ./scripts/deploy/deploy_requests_backup.s
 Creates no IAM, no bucket, no database objects.
 
 ## Config
+`config.json` ships inside the deployment package, keeping the lookup mappings under Git version control.
 
-`config.json` ships inside the deployment package, so the join mapping lives in
-git with review history rather than in a database row somebody can edit
-unlogged.
+- `joins`: Adds readable lookup labels alongside the original reference IDs using LEFT JOIN.
+- `geometry_columns`: Identifies geometry fields exported as hex-encoded EWKB for lossless restoration.
+- `expected_unjoined`: Identifies columns intentionally exported without lookup joins, including user identifiers.
+- `timestamp_column`: Defines the timestamp used to select the backup window.
+- `lag_minutes`: Provides a delay before selecting the incremental window.
+- `initial_value`: Defines the initial lower boundary when no watermark exists.
 
-`joins` adds a readable column next to each ID. `geometry_columns` are passed
-through `ST_AsText`. `expected_unjoined` is the list of `*_id` columns we have
-deliberately decided not to join; anything ending in `_id` that isn't in the
-config and isn't on that list gets logged as `unmapped_reference_columns`, so a
-new foreign key added upstream gets noticed instead of silently exporting as a
-bare number.
+New unmapped reference columns are logged and exported as raw identifiers rather than silently dropped.
+
+## Local validation - December 14, 2026
+
+| Validation category | Passed |
+|---|---:|
+| Functional and transaction checks | 19 |
+| Verifier helper checks | 22 |
+| End-to-end verifier checks | 12 |
+| Snapshot consistency checks | 3 |
+| Real PostGIS geometry checks | 6 |
+| Python 3.12 integration checks | 7 |
+| Total | 69 |
+
+Integration environment:
+- Python 3.12.16
+- PostgreSQL 16
+- PostGIS 3.5.2
+- Mocked AWS S3
+
+Six synthetic requests were exported with 28 columns into a
+611-byte compressed CSV. PostgreSQL COPY restored all six rows.
+Both geometry columns matched the original EWKB exactly.
+Same-window replay against unchanged data produced identical bytes.
+
+## Additional limitations
+
+- Automatic recovery after a post-upload database commit failure
+  is not implemented.
+- Replay against changed source data may overwrite an existing object.
+- Production IAM, public access blocking, encryption and lifecycle
+  configuration require independent confirmation.
+- Prerequisite task completion requires team confirmation.
+- Some local checks were executed as inline scripts.
 
 ## Known gaps
 

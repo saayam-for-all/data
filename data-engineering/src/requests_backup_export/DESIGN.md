@@ -71,10 +71,58 @@ quietly is unrecoverable.
 read watermark -> select the window -> upload to S3 -> advance watermark, log
 ```
 
-The watermark moves last. A run that dies partway through leaves it where it
-was, the next run recomputes the identical window, and the S3 key is derived
-from that window so a repeat overwrites the same object instead of creating a
-duplicate.
+The PostgreSQL watermark advances after successful upload.
+The watermark row is initialized before locking, and source
+counting and extraction share a repeatable-read transaction.
+
+Explicit windows generate deterministic object keys using both
+boundaries at microsecond precision. The partition date is derived
+from the UTC window end.
+
+Incremental retries may calculate a different upper bound.
+PostgreSQL and S3 do not share an atomic transaction. Durable
+pending-window tracking and object reconciliation require further
+design and team approval.
+
+Run-log inserts use a PostgreSQL savepoint so logging failures
+do not invalidate the surrounding transaction. Logging remains
+best effort.
+
+## Full-fidelity serialization
+
+Geometry columns use hex-encoded EWKB rather than WKT.
+CSV uses UTF-8 and QUOTE_NOTNULL to preserve SQL NULL and empty
+strings independently.
+
+Real PostGIS testing confirmed exact geometry restoration,
+including SRID, precision, dimensionality and empty geometries.
+
+## Destination restrictions
+
+The Lambda validates the bucket, prefix and stream before opening
+a database connection.
+
+- Bucket: saayam-virginia-archive
+- Data prefix: backup/requests/
+- Stream: backup
+
+Application-level validation does not replace IAM or bucket policies.
+
+## Additional validation and limitations
+
+69 local validation checks passed on December 14, 2026.
+The Python 3.12 integration used real PostgreSQL and PostGIS
+with mocked S3.
+
+Snapshot isolation was tested directly using two database
+connections. Full Lambda concurrency, production AWS security
+and post-upload commit recovery remain unverified.
+
+Late commits, NULL timestamps, historical source changes and
+production-scale memory usage require further evaluation.
+
+The existing Issue #416 infrastructure remains unchanged.
+
 
 The window is half-open, `(lo, hi]`. A row whose timestamp sits exactly on a
 bound belongs to exactly one run, never both and never neither.

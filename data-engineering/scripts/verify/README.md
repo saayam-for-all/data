@@ -60,3 +60,48 @@ normalised, so a genuine difference still fails.
 
 17 November 2026, 240 rows, all seven checks passed. 5280 field values and 1440
 labels compared.
+
+## Additional verifier validation - December 14, 2026
+
+34 local verifier checks passed:
+- 22 helper checks.
+- 12 end-to-end checks.
+
+The known-good fixture contained 10 requests, 220 source field
+values and 60 lookup labels.
+
+All 11 injected faults were detected:
+
+| Injected fault | Result |
+|---|---|
+| Missing column | Rejected |
+| Missing row | Rejected |
+| Duplicate request ID | Rejected |
+| Changed source text | Rejected |
+| Changed lookup label | Rejected |
+| Changed user ID | Rejected |
+| NULL replaced with empty string | Rejected |
+| Changed whitespace | Rejected |
+| Incorrect row width | Rejected |
+| Incorrect logged source count | Rejected |
+| Nonzero masked-column count | Rejected |
+
+The verifier checks exact headers, column order, CSV structure,
+row widths, source values, lookup labels and run bookkeeping.
+
+Geometry is compared using hex-encoded EWKB.
+
+## Requirements and limitations
+
+The verifier requires psql, AWS CLI and authorized read access
+to the backup bucket.
+
+Verification compares the archive against current source data.
+Later source changes or deletions may produce differences.
+
+Older WKT archives require a compatible historical verifier.
+Production-scale memory usage requires evaluation.
+
+Local tests used PostgreSQL and mocked S3 transport.
+The actual psql subprocess and AWS CLI download path were not
+ independently exercised in this test batch.
