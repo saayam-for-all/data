@@ -1,0 +1,21 @@
+{
+    "text_columns": [
+        "req_subj",
+        "req_desc",
+        "audio_req_desc",
+        "deletion_reason"
+    ],
+    "ignored_entity_types": [
+        "DATE_TIME",
+        "AGE"
+    ],
+    "drop_columns": [
+        "creator_id",
+        "beneficiary_id",
+        "lead_volunteer_id"
+    ],
+    "location_columns": [
+        "req_loc",
+        "created_loc"
+    ]
+}
