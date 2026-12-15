@@ -40,7 +40,7 @@ Didit has the lowest modeled identity cost. Checkr Essential adds county searche
 | 500 | $165 | $2,999.50 | $3,164.50 |
 | 1,000 | $330 | $5,999.00 | $6,329.00 |
 
-The 10% U.S. screening share is an assumption. Costs exclude court fees, tax, retries and staff time.
+The model assumes 10% of applicants receive a U.S. Checkr Essential report at the $59.99 starting price, before fees. Pending-case coverage is unconfirmed. At 500 applicants and 50 reports, the proposed $3,500 ceiling rounds up the $3,164.50 estimate, leaving $335.50 (10.6%) for cost variation.
 
 ### Top three risks
 
@@ -230,7 +230,7 @@ Template weights place 20 points each on document and criminal assurance because
 
 ## 11. Cost analysis
 
-**Estimate.** At 500 applicants, the modeled Didit identity cost is $165. Screening 50 applicants using Checkr Essential starts at $2,999.50. Combined vendor spend starts at $3,164.50. Figures use gross USD list prices and one completed flow or report per screened applicant. The 10% share and a U.S.-only screening cohort are planning assumptions. (S7, S26)
+**Estimate.** At 500 applicants, Didit identity checks are modeled at $165. The scenario assumes 50 eligible U.S. applicants each receive one Checkr Essential report at the published starting price of $59.99. That produces $2,999.50 for screening and $3,164.50 in combined vendor spend before court and database fees, tax, retries and staff time. Confirm the package, price and applicable fees for the approved jurisdictions before committing to a budget. (S7, S26)
 
 ### 11.1 Identity check: cost per month
 
@@ -255,7 +255,7 @@ Formulas: Didit/Stripe = volume × unit price. Veriff/Sumsub = greater of monthl
 | Canada, local police/BC route | Local fees vary (S43) | Vulnerable sector eligibility depends on role | Quote | Quote | Quote |
 | Other countries | Contact sales/local authority (S28) | Document scope, source and legal permission | Quote | Quote | Quote |
 
-The country rows illustrate different routes. Saayam’s leading applicant countries are unknown. Pending proceedings may be reportable in specific U.S. state or county products where permitted. A completed search describes the records actually checked. (S26, S28, S44)
+The country rows illustrate different routes. Saayam’s leading applicant countries are unknown. Pending-case coverage is unconfirmed for Checkr Essential in the jurisdictions Saayam would use. Confirm the package’s sources, case types and local reporting limits before ordering. Record when pending cases were outside the search scope. (S26, S28, S44)
 
 ### 11.3 Total for the recommended option
 
@@ -266,7 +266,7 @@ The country rows illustrate different routes. Saayam’s leading applicant count
 | Identity plus criminal screening for 10% | **$632.90** | **$3,164.50** | **$6,329.00** |
 | Identity plus criminal screening for 100% (sensitivity only) | $6,032.00 | $30,160.00 | $60,320.00 |
 
-Formula: $0.33 × applicants + $59.99 × applicants screened. The proposed $3,500 ceiling at 500 applicants leaves $335.50 above the base estimate. Recheck case and court charges before enabling screening. (S7, S26)
+The planning formula is $0.33 × applicants + $59.99 × applicants screened, before any additional fees. The proposed $3,500 ceiling rounds up the $3,164.50 estimate for 500 applicants and 50 reports. It leaves $335.50 (10.6%) for cost variation. Reassess the ceiling if confirmed fees or the share of applicants screened exceed that allowance. (S7, S26)
 
 ### 11.4 What could raise the cost
 
