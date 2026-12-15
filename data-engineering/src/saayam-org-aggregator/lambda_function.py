@@ -1,9 +1,11 @@
 import json
 
 from distance import (
+    CityTableGeocoder,
     GeocodeSession,
     STATUS_ERROR,
     add_distances,
+    beneficiary_location,
     build_geocoder,
     get_cache,
     resolve_beneficiary_point,
@@ -24,24 +26,35 @@ from helpers import (
 # Built once per container so the cities lookup and coordinate cache are reused
 # across warm invocations. Provider is chosen by GEOCODER_PROVIDER.
 _GEOCODER = None
+_CITY_TABLE = None
 
 
 def _get_geocoder():
-    global _GEOCODER
+    global _GEOCODER, _CITY_TABLE
     if _GEOCODER is None:
-        _GEOCODER = build_geocoder({"cities_loader": load_city_coordinates})
+        _CITY_TABLE = CityTableGeocoder(load_city_coordinates)
+        _GEOCODER = build_geocoder({
+            "cities_loader": load_city_coordinates,
+            "city_table": _CITY_TABLE,
+        })
     return _GEOCODER
 
 
-def add_organization_distances(organizations, request_id, beneficiary_id, sort_by=None):
-    """Attach distance fields to every organization (issue #433).
+def add_organization_distances(organizations, request_id, beneficiary_id, sort_by=None,
+                               include_beneficiary_location=False):
+    """Attach distances and optionally return the city of their origin.
 
     Distance is measured from the beneficiary/request location only. Any
     failure here returns the organizations with distance = null instead of
     failing the request.
     """
+    candidates = []
+    beneficiary_point = None
     try:
         session = GeocodeSession(_get_geocoder())
+        # Reverse lookup also works when the forward provider is disabled.
+        if include_beneficiary_location and session.geocoder is not _CITY_TABLE:
+            _CITY_TABLE.begin_request()
         candidates = get_beneficiary_location_candidates(request_id, beneficiary_id)
         beneficiary_point, beneficiary_status = resolve_beneficiary_point(
             candidates, session
@@ -69,10 +82,20 @@ def add_organization_distances(organizations, request_id, beneficiary_id, sort_b
     if sort_by == "distance":
         organizations = sort_by_distance(organizations)
 
-    return organizations
+    if not include_beneficiary_location:
+        return organizations
+
+    # A display-only lookup must never change the results or their distances.
+    try:
+        location = beneficiary_location(beneficiary_point, candidates, _CITY_TABLE)
+    except Exception:  # noqa: BLE001
+        print("beneficiary city lookup unavailable")
+        location = None
+    return {"beneficiary_location": location, "organizations": organizations}
 
 
 def lambda_handler(event, context):
+    """Return the original array unless the client explicitly requests location."""
     try:
         raw_body = event.get("body")
         body = json.loads(raw_body) if isinstance(raw_body, str) else event
@@ -96,20 +119,14 @@ def lambda_handler(event, context):
                 ),
             }
 
-        beneficiary_location, beneficiary_city = get_beneficiary_location(
+        search_location, beneficiary_city = get_beneficiary_location(
             beneficiary_id
-        )
-
-        print(
-            "beneficiary location, city:",
-            beneficiary_location,
-            beneficiary_city,
         )
 
         # Search scope for GenAI only. Distance never uses this default;
         # it comes from add_organization_distances below.
-        if not beneficiary_location:
-            beneficiary_location = "United States"
+        if not search_location:
+            search_location = "United States"
 
         if not beneficiary_city:
             beneficiary_city = ""
@@ -145,7 +162,7 @@ def lambda_handler(event, context):
             genai_organizations = get_ai_orgs(
                 subject,
                 description,
-                beneficiary_location,
+                search_location,
                 category,
             )
         except Exception as e:  # noqa: BLE001
@@ -159,14 +176,14 @@ def lambda_handler(event, context):
 
         organizations = combined_list.to_dict(orient="records")
 
-        organizations = add_organization_distances(
+        print("organization count:", len(organizations))
+        result = add_organization_distances(
             organizations,
             request_id,
             beneficiary_id,
             sort_by=body.get("sort_by"),
+            include_beneficiary_location=body.get("include_beneficiary_location") is True,
         )
-
-        print("organization count:", len(organizations))
 
         return {
             "statusCode": 200,
@@ -174,7 +191,7 @@ def lambda_handler(event, context):
                 "Content-Type": "application/json",
                 "Access-Control-Allow-Origin": "*",
             },
-            "body": json.dumps(organizations),
+            "body": json.dumps(result),
         }
 
     except json.JSONDecodeError as e:
