@@ -87,6 +87,8 @@ DEFAULT_GEOCODE_BUDGET = 25          # external geocode calls per invocation
 DEFAULT_GEOCODE_TIME_BUDGET_S = 5.0  # wall-clock seconds spent geocoding
 DEFAULT_CITY_TABLE_RETRY_MAX_S = 60.0  # longest wait between retries of a failing cities load
 DEFAULT_CITY_TABLE_REFRESH_S = 6 * 3600.0  # reload a good cities table this often
+# A sparse table should not label a beneficiary with a city hundreds of miles away.
+MAX_CITY_DISTANCE_MILES = 25.0
 
 
 class LookupUnavailable(Exception):
@@ -267,6 +269,32 @@ class NoGeocoder(Geocoder):
         return GeocodeResult(STATUS_DEFERRED)
 
 
+@dataclass(frozen=True, slots=True)
+class City:
+    """Only canonical city-table fields may appear in a beneficiary label."""
+
+    name: str
+    state_id: Optional[str]
+    state_code: Optional[str]
+    state_name: Optional[str]
+    centre: Optional[GeoPoint]
+
+    def label(self) -> Dict[str, Optional[str]]:
+        """Format US-CA as CA and prefer a name over a numeric subdivision code."""
+        city = " ".join(self.name.replace("_", " ").split())
+        code = "" if is_blank(self.state_code) else str(self.state_code).strip().rsplit("-", 1)[-1]
+        state = None
+        if re.fullmatch(r"[a-zA-Z]{1,3}", code):
+            state = code.upper()
+        elif not is_blank(self.state_name):
+            state = str(self.state_name).replace("_", " ").strip()
+        elif not is_blank(self.state_id) and re.fullmatch(r"[a-zA-Z]{1,3}", str(self.state_id)):
+            state = str(self.state_id).upper()
+        # A validated short code like NG-NA's "NA" isn't a missing-value token.
+        display = f"{city}, {state}" if state else city
+        return {"city": city, "state": state, "display": display}
+
+
 class CityTableGeocoder(Geocoder):
     """Resolve 'city, state' against the internal cities table (no external calls).
 
@@ -300,6 +328,7 @@ class CityTableGeocoder(Geocoder):
         self._rows_loader = rows_loader
         self._by_city_state: Optional[Dict[Tuple[str, str], GeoPoint]] = None
         self._by_city: Dict[str, Optional[GeoPoint]] = {}
+        self._cities: List[City] = []
         self.retry_max_s = float(os.environ.get("CITY_TABLE_RETRY_MAX_S",
                                                 DEFAULT_CITY_TABLE_RETRY_MAX_S)
                                  if retry_max_s is None else retry_max_s)
@@ -365,11 +394,16 @@ class CityTableGeocoder(Geocoder):
     def _index(self, rows: Iterable[Dict[str, Any]]) -> None:
         by_city_state: Dict[Tuple[str, str], GeoPoint] = {}
         by_city: Dict[str, Optional[GeoPoint]] = {}
+        cities = []
         for row in rows:
             lat = row.get("lattitude", row.get("latitude"))
             point = _make_point(lat, row.get("longitude"), "cities", approximate=True)
             city = row.get("city_name")
-            if point is None or is_blank(city):
+            if is_blank(city):
+                continue
+            cities.append(City(str(city), row.get("state_id"), row.get("state_code"),
+                               row.get("state_name"), point))
+            if point is None:
                 continue
             city_key = self._key(city)
             for state_field in ("state_id", "state_code", "state_name"):
@@ -383,6 +417,38 @@ class CityTableGeocoder(Geocoder):
             # City alone is only trusted when the name is unambiguous.
             by_city[city_key] = point if city_key not in by_city else None
         self._by_city_state, self._by_city = by_city_state, by_city
+        self._cities = cities
+
+    def nearest_city(self, point: GeoPoint) -> Optional[Dict[str, Optional[str]]]:
+        """Look up the distance origin once using the same cached cities snapshot."""
+        self._load()
+        best = None
+        best_miles = math.inf
+        # Latitude alone gives a lower bound, including across the date line.
+        latitude_span = math.degrees(MAX_CITY_DISTANCE_MILES / EARTH_RADIUS_MILES)
+        for city in self._cities:
+            if city.centre is None or abs(city.centre.lat - point.lat) > latitude_span:
+                continue
+            miles = haversine_miles(point, city.centre)
+            if miles <= MAX_CITY_DISTANCE_MILES and miles < best_miles:
+                best, best_miles = city, miles
+        return best.label() if best else None
+
+    def profile_city(self, city: str,
+                     state_id: Optional[str]) -> Optional[Dict[str, Optional[str]]]:
+        """A known city can lack a centroid. Never echo user-entered address text."""
+        self._load()
+        city_key = self._key(city)
+        state_key = None if is_blank(state_id) else self._key(state_id)
+        match = None
+        for row in self._cities:
+            if state_key and self._key(row.state_id) != state_key:
+                continue
+            if self._key(row.name) == city_key:
+                if match is not None:
+                    return None  # ambiguous city
+                match = row
+        return match.label() if match else None
 
     def _lookup(self, city: Any, state: Any) -> Optional[GeoPoint]:
         if is_blank(city):
@@ -450,7 +516,7 @@ class ChainGeocoder(Geocoder):
 # name -> factory(context) -> Geocoder. context carries e.g. the cities loader.
 _GEOCODER_REGISTRY: Dict[str, Callable[[Dict[str, Any]], Geocoder]] = {
     "none": lambda ctx: NoGeocoder(),
-    "city_table": lambda ctx: CityTableGeocoder(ctx["cities_loader"]),
+    "city_table": lambda ctx: ctx.get("city_table") or CityTableGeocoder(ctx["cities_loader"]),
 }
 
 
@@ -592,7 +658,7 @@ class GeocodeSession:
         try:
             result = self.geocoder.geocode(address, city, state)
         except Exception as exc:  # noqa: BLE001 - a provider failure is a status, not a crash
-            logger.warning("geocoding failed for %r: %s", address, exc)
+            logger.warning("geocoding failed: %s", type(exc).__name__)
             return GeocodeResult(STATUS_ERROR)
 
         if result.status not in DISTANCE_STATUSES:
@@ -616,6 +682,18 @@ class LocationCandidate:
     city: Optional[str] = None
     state: Optional[str] = None
     lookup_failed: bool = False   # the DB query for this step failed (-> "error")
+
+
+def beneficiary_city_label(point: Optional[GeoPoint], candidates: Sequence[LocationCandidate],
+                           cities: CityTableGeocoder) -> Optional[Dict[str, Optional[str]]]:
+    """Use the winning point. Only use a profile city if no point resolved."""
+    if point is not None:
+        return cities.nearest_city(point)
+    for candidate in candidates:
+        if (candidate.source == "users.profile_address" and not candidate.lookup_failed
+                and not is_blank(candidate.city)):
+            return cities.profile_city(candidate.city, candidate.state)
+    return None
 
 
 def resolve_beneficiary_point(candidates: Sequence[LocationCandidate],
