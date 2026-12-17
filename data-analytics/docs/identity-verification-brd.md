@@ -9,8 +9,8 @@ Business requirements and vendor evaluation
 | Title | Identity verification for volunteer onboarding |
 | Issue | [Saayam for All #694](https://github.com/saayam-for-all/data/issues/694) |
 | Author | Purnendu Kale (ipurnendu26) |
-| Date | 15 December 2026 |
-| Version | 0.2, revised for the leadership review |
+| Date | 16 December 2026 |
+| Version | 0.3, revised after review of PR #775 |
 | Status | Draft |
 | Reviewers | Sahil, Sana and Monika |
 | Scope of work done | Public documentation and pricing review only. No vendor contact, account creation, live checks, personal data, credentials or integration code. |
@@ -36,28 +36,29 @@ The decision brief appears in section 2. Section 10 compares vendors. Section 16
 
 ### Problem
 
-Saayam must verify identity before promoting a volunteer. Manual review alone cannot establish whether a document is genuine or which criminal records a search covered.
+Saayam must verify identity before promoting a volunteer. Manual review can miss forged IDs and gaps in criminal records.
 
 ### Recommendation
 
 | Job | Recommended | Runner-up |
 | --- | --- | --- |
-| ID, selfie and liveness | Didit | Stripe Identity |
-| Criminal screening | Checkr Essential for US roles with unsupervised beneficiary contact, where lawful | Approved local route or hold the case |
+| ID, selfie and liveness | Didit | Stripe Identity, if Stripe permits this use |
+| Criminal screening | Checkr Essential for US roles with unsupervised contact, where lawful | Approved local search or hold the case |
 
-Didit offers the lowest published cost for the proposed ID checks. A separate search is needed for criminal records.
-
-**Before live use**  Confirm document coverage, lawful screening by role and country, and approved privacy and deletion terms.
+Didit has the lowest published ID cost. Before launch, confirm ID coverage, lawful screening by role and country, and privacy and deletion terms.
 
 ### Estimated monthly cost (USD, list prices)
 
-| Applicants | Identity | Screening for 20% of applicants | Total |
+| Monthly US scenario | 100 applicants | 500 applicants | 1,000 applicants |
 | --- | --- | --- | --- |
-| 100 | $33 | $1,199.80 | $1,232.80 |
-| 500 | $165 | $5,999 | $6,164 |
-| 1,000 | $330 | $11,998 | $12,328 |
+| Didit only at $0.33 per applicant | $33 | $165 | $330 |
+| Didit + Checkr Essential at $59.99 for 20% | $1,232.80 | $6,164 | $12,328 |
+| Didit + Checkr US Basic+ at $29.99 for 10% | $332.90 | $1,664.50 | $3,329 |
+| Didit + Checkr Essential at $59.99 for 100% | $6,032 | $30,160 | $60,320 |
 
-The 20% US screening share is an assumption. These starting prices exclude court fees, taxes, retries, staff time and credits.
+We assume 20% need screening. The 10% comparison uses Checkr Basic (“Basic+” here), which omits unlimited county searches. These starting prices exclude Didit’s $10 monthly credit, fees, tax, retries and staff time.
+
+**Proposed cap**  Round $6,164 up to the next $500, or $6,500. That leaves $336 (5.5%). Ten extra Essential reports raise the total to $6,763.90. Pause new orders before exceeding the cap and seek Finance approval.
 
 ### Top three risks
 
@@ -71,9 +72,9 @@ The 20% US screening share is an assumption. These starting prices exclude court
 
 ☐ Approve a sandbox pilot with synthetic data for both Didit and Stripe Identity.
 
-☐ Decide whether to screen only US volunteers who help people without supervision.
+☐ Decide which US roles require a criminal record search.
 
-☐ Set a $6,500 monthly vendor cap for 500 applicants and 100 reports.
+☐ Set the $6,500 monthly cap for 500 applicants and 100 Essential reports.
 
 ☐ Name a legal and privacy owner before any live checks.
 
@@ -131,39 +132,47 @@ The 20% US screening share is an assumption. These starting prices exclude court
 
 ## 7. Current and target process
 
-**Current process (S1)**  Phase one calls for external manual review. Assume the applicant submits an ID to that reviewer, the reviewer reports a result and a Saayam admin decides. Operations must confirm the handoffs and storage locations.
+**Current process (S1)**  In phase one, an external reviewer checks IDs manually. We assume the applicant sends the ID to the reviewer and a Saayam admin decides. Confirm who stores the ID.
 
-**Proposed process**  Keep the identity and screening outcomes separate. A reviewer decides whether the evidence satisfies the approved role policy.
+**Proposed process**  Follow steps 1 to 4. Review failed matches manually. Hold cases with missing evidence.
 
 ```mermaid
 flowchart TD
-    A["Notice and consent"]
-    B["Country and role eligible?"]
-    H["Hold for a lawful route"]
-    C["Capture ID and selfie"]
-    D["ID and live match pass?"]
+    accTitle: Volunteer identity and criminal screening
+    accDescr: Verify consent and ID, review failures, check records if required and defer missing results before recording the decision.
+    A["1. Consent and legal basis for this country and role?"]
+    B["2. Is the ID genuine and does the live selfie match?"]
     E["Human review or assisted retry"]
-    F["Record search required?"]
-    G["Run lawful search"]
-    I["Reviewer records reasons. Approve, defer or decline."]
-    K["Apply deletion schedule"]
-    A --> B
-    B -->|"Yes"| C
-    B -->|"No"| H
-    C --> D
-    D -->|"Fail or unclear"| E
-    D -->|"Yes"| F
+    F["3. Does this role require a criminal search?"]
+    G["Run the lawful criminal search"]
+    H["Defer the case. Seek a lawful route."]
+    I["4. Record the decision. Reviewer gives reasons to approve, defer or decline."]
+    K["Delete records on schedule"]
+    A -->|"Yes"| B
+    A -->|"No"| H
+    B -->|"Yes"| F
+    B -->|"No or unclear"| E
     E -->|"Resolved"| F
-    E -->|"Unresolved"| I
+    E -->|"Unresolved, defer"| I
     F -->|"Yes"| G
     F -->|"No"| I
     G -->|"Unavailable"| H
     G -->|"Result"| I
-    H -->|"Defer"| I
+    H -->|"Defer only"| I
     I --> K
+    classDef step fill:#E7F2FC,stroke:#5285A7,color:#133953
+    classDef review fill:#FFF3D9,stroke:#B47A28,color:#67430A
+    classDef hold fill:#FEECE6,stroke:#B96043,color:#7D3921
+    classDef done fill:#E2F5EF,stroke:#36836B,color:#0F5744
+    class A,B,F,G step
+    class E review
+    class H hold
+    class I,K done
 ```
 
-**Proposed record**  Keep the applicant reference, session ID, check type, country, outcome, times, decision reason, reviewer and deletion deadline. Keep original evidence with the provider under an approved schedule.
+**Decision path**  Confirm consent and eligibility for the country and role before collecting an ID and live selfie. Review mismatches and defer unresolved cases. Run a separate criminal search when required. If records are unavailable, defer. A reviewer records the outcome and schedules deletion.
+
+**Proposed record**  Store applicant and session references, check type, country, status, times, reason, reviewer and deletion date. Original evidence stays with the provider under approved retention terms.
 
 ## 8. Business requirements
 
@@ -216,9 +225,9 @@ BR-01 to BR-06 reflect issue #694 (S1). The remaining controls are proposed. A M
 | ID.me | Partial (S21, S22) | Yes (S22, S23) | No evidence (S24) | No evidence (S24) | 200+ (S21) |
 | Veriff | Yes (S28) | Yes (S28) | Partial (S28) | No evidence (S28) | 230+ (S29) |
 | Sumsub | Yes (S33) | Yes (S32) | Partial (S32) | No evidence (S33) | 220+ (S33) |
-| Checkr | Partial (S38) | Partial (S38) | Yes (S38) | Partial (S38, S39) | 200+ (S39) |
+| Checkr | Partial (S50) | Partial (S50) | Yes (S38) | Partial (S38, S39) | 200+ (S39) |
 
-Stripe documents selfie matching and spoof detection. Confirm the precise liveness test. Checkr lists identity services, but a screening package alone cannot establish equivalent match coverage. Appendix 17.3 maps all 16 requirements.
+Stripe matches the selfie to an ID photo (S7). Confirm how it checks liveness. Checkr includes ID verification with Essential and offers it as an add-on to Basic (S38). Section 17.3 maps all 16 requirements.
 
 ### 10.2 Scores (judgment)
 
@@ -236,9 +245,11 @@ Stripe documents selfie matching and spoof detection. Confirm the precise livene
 | Review and exceptions | 5 | 5 | 3 | 5 | 5 | 2 | 3 |
 | Total out of 100 | 100 | 65 | 71 | 49 | 64 | 63 | 52 |
 
-**Method**  Rate each criterion from 0 (no evidence) through 3 (adequate) to 5 (strong). Add weight × rating ÷ 5. Ratings reflect documented fit. Actual accuracy is unknown. Checkr is scored on the same scale but fills a separate role.
+**Method**  Rate each criterion from 0 (no evidence) through 3 (adequate) to 5 (strong). Add weight × rating ÷ 5. Ratings reflect documented fit. Actual accuracy is unknown.
 
-**Sensitivity**  Yes, third place changes. Raising cost to 30 and scaling all other weights by 70/85 puts Didit first (76.1), Stripe second (64.1) and Sumsub third (62.5), ahead of Veriff (59.8).
+**Checkr**  Document validation and a live selfie matched to the ID earn 2/5 each (S38, S50). Full credit requires evidence that these checks cover Saayam’s countries and ID types for volunteer screening.
+
+**Sensitivity**  Doubling the cost weight from 15% to 30% moves Sumsub (62.5) ahead of Veriff (59.8) into third place. Didit (76.1) and Stripe (64.1) stay first and second. All other weights scale by 70/85.
 
 **Required before selection**  ☐ Confirm the real ID mix.  ☐ Approve a lawful route per role and country.  ☐ Approve retention and deletion terms. No score overrides a Must.
 
@@ -255,42 +266,48 @@ Stripe documents selfie matching and spoof detection. Confirm the precise livene
 
 ## 11. Cost analysis
 
-**Estimate**  For 500 applicants and 100 US reports, monthly starting fees are $165 for identity and $5,999 for screening, or **$6,164**. This model excludes tax, staff, repeat checks, discounts, setup and court charges.
-
-**Facts and assumptions**  Public USD rates checked on 15 December 2026. Assume one completed identity check per applicant. Multiply price by volume and apply any monthly minimum. The estimates use no credits.
+**Estimate**  For 500 applicants, $165 for Didit plus $5,999 for 100 US Essential reports totals **$6,164**. Multiply each rate by volume and apply monthly minimums. Exclude taxes, retries, staff, setup and court fees.
 
 ### 11.1 Identity check costs per month
 
 | Provider and plan | Unit price | 100 | 500 | 1,000 | Billing detail |
 | --- | --- | --- | --- | --- | --- |
-| Didit Free | $0.33 (S13, S14) | $33 | $165 | $330 | ID $0.15, passive liveness $0.10, match $0.05, device $0.03 |
-| Stripe Identity | $1.50 (S5) | $150 | $750 | $1,500 | First 50 free, excluded from recurring model |
-| ID.me | Contact sales (S24) | Quote | Quote | Quote | Minimum and assisted costs unknown |
-| Veriff Premium | $1.89 (S28) | $209 | $945 | $1,890 | $209 monthly minimum. Includes review and deletion API. |
-| Sumsub Basic | $1.35 (S32) | $149 | $675 | $1,350 | $149 monthly minimum. AML is a separate tier. |
+| Didit Free | $0.33 (S13, S14) | $33 | $165 | $330 | ID, liveness, match and device. Excludes the $10 monthly credit. |
+| Stripe Identity | $1.50 (S5) | $150 | $750 | $1,500 | First 50 free. Totals use list price. |
+| ID.me | Contact sales (S24) | Quote | Quote | Quote | Assistance and minimum unknown |
+| Veriff Premium | $1.89 (S28) | $209 | $945 | $1,890 | $209 minimum. Includes specialist review and a session deletion API. |
+| Sumsub Basic | $1.35 (S32) | $149 | $675 | $1,350 | $149 minimum. AML costs extra. |
+
+**Why Premium**  Veriff Essential costs $0.80 with a $49 monthly minimum (S28). I chose Premium so specialists can review uncertain matches and Saayam can delete sessions through the API.
 
 ### 11.2 Criminal screening costs per month
 
-| Package | Per report | Scope at 100% screening | 100 | 500 | 1,000 |
+**Source**  Checkr, Pricing and Packages, [checkr.com/pricing](https://checkr.com/pricing), checked 16 December 2026 (S38). US Essential starts at $59.99 per report. Court and database fees may apply.
+
+| Package | Starts at | Scope at 100% screening | 100 | 500 | 1,000 |
 | --- | --- | --- | --- | --- | --- |
-| Checkr US Essential | From $59.99 (S38) | National and county checks. Confirm pending cases. | $5,999 | $29,995 | $59,990 |
-| International Basic | From $32 (S38, S39) | Criminal or media, plus watchlist. Contact sales for country quotes. | $3,200 | $16,000 | $32,000 |
+| US Basic | $29.99 (S38) | National search and watchlists | $2,999 | $14,995 | $29,990 |
+| US Essential | $59.99 (S38) | Adds unlimited county searches. Confirm pending cases. | $5,999 | $29,995 | $59,990 |
+| International Basic | $32 (S38, S39) | Records or media and watchlist. Contact sales by country. | $3,200 | $16,000 | $32,000 |
 
 ### 11.3 Total for the recommended option
 
-| Monthly US scenario | 100 | 500 | 1,000 |
+| Monthly US scenario | 100 applicants | 500 applicants | 1,000 applicants |
 | --- | --- | --- | --- |
-| Didit only | $33 | $165 | $330 |
-| Didit and Checkr for 20% (assumed) | $1,232.80 | $6,164 | $12,328 |
-| Didit and Checkr for everyone | $6,032 | $30,160 | $60,320 |
+| Didit only at $0.33 per applicant | $33 | $165 | $330 |
+| Didit + Checkr Essential at $59.99 for 20% | $1,232.80 | $6,164 | $12,328 |
+| Didit + Checkr US Basic+ at $29.99 for 10% | $332.90 | $1,664.50 | $3,329 |
+| Didit + Checkr Essential at $59.99 for 100% | $6,032 | $30,160 | $60,320 |
+
+**Assumptions**  Each applicant gets one Didit check. All totals exclude the $10 monthly work-email credit (S13). The 20% share is proposed. The 10% comparison calls Checkr Basic (S38) “Basic+” (S51). At 500 applicants, $165 + 50 × $29.99 = $1,664.50. Basic omits unlimited county searches.
 
 ### 11.4 What could raise the cost
 
-**Estimate**  At 500, 50 extra Didit bundles add $16.50. Eligible work-email credit could save $10 monthly (S13). Ten more US reports add $599.90 before fees, above the $336 left under the proposed $6,500 cap. Court fees require a quote (S38).
+**Proposed cap**  Round $6,164 up to the next $500 for a $6,500 cap. The $336 margin (5.5%) covers five extra Essential reports before fees. Ten add $599.90, bringing the total to $6,763.90. Pause new orders before exceeding the cap and seek Finance approval.
 
 ### 11.5 Manual review comparison
 
-**Estimate**  Assume 10 minutes × $25/hour ÷ 60 per case, about $4.17 each. At 100, 500 and 1,000 cases this is $416.67, $2,083.33 and $4,166.67. Manual review still needs separate authenticity, liveness and record checks.
+**Estimate**  At an assumed $25/hour for 10 minutes each, 100, 500 and 1,000 reviews cost $416.67, $2,083.33 and $4,166.67. ID, liveness and record checks still cost extra.
 
 ## 12. Integration and technical fit
 
@@ -362,7 +379,7 @@ Run one successful case, one disputed match and one unavailable record end to en
 | R-7 | Biometrics outlive the case | Medium | High | Check deletion receipts for media and face templates separately (S19). | Privacy |
 | R-8 | Delayed or duplicate events | Medium | High | Reconcile status and deduplicate charges before a retry. | Engineering |
 
-**Assumptions**  The volumes, US mix, 20% share, staffing rate and review time are scenarios. A real quote and measured baseline must replace them.
+**Assumptions**  Volumes, US mix, 20% and 10% screening shares, staffing rate and review time are assumptions. A real quote and measured baseline must replace them.
 
 **Dependencies**  Operations must supply an aggregate mix. Leadership must set role policy and budget. Legal must sign off. Vendor contact and accounts require prior maintainer permission (S1).
 
@@ -372,7 +389,7 @@ Run one successful case, one disputed match and one unavailable record end to en
 
 | Job | Recommended | Runner-up | Why (judgment) |
 | --- | --- | --- | --- |
-| Identity | Didit | Stripe Identity | 71 vs 65. Didit saves $585 at 500 before screening. Stripe offers a familiar integration (S1, S5, S13). |
+| Identity | Didit | Stripe Identity, if permitted (S12) | 71 vs 65. Didit saves $585 at 500 before screening. Stripe offers a familiar integration (S1, S5, S13). |
 | Criminal screening | Checkr US Essential | Approved local authority route | Only for approved roles. Confirm county and pending-case scope. Hold unsupported cases (S38, S47–S49). |
 
 **Choose differently**  Switch to Stripe if Didit misses coverage or deletion targets and Stripe permits this use. Revisit Veriff if human review capacity becomes decisive. Defer ID.me until a quote and the partner flow are available. Confirm all three gates in section 10.2 before an award.
@@ -413,64 +430,66 @@ A sandbox tests workflow behavior. It cannot establish forgery detection rates o
 
 ### 17.1 Source register
 
-**Fact**  Each link identifies a source checked on the date shown. The public documentation describes capabilities and list prices. Vendor performance, contractual eligibility and country coverage for Saayam remain unverified.
+**Fact**  Links open the sources checked on the dates shown. Vendor pages describe published features and prices. Saayam still needs to confirm performance, eligibility and country coverage.
 
 | ID | Source name | URL | Date checked | Used for |
 | --- | --- | --- | --- | --- |
-| S1 | Saayam issue #694 | [Open](https://github.com/saayam-for-all/data/issues/694) | 2026-12-15 | Mandate and stack |
-| S2 | Resubmission instructions | [Open](https://github.com/saayam-for-all/data/issues/694#issuecomment-7334062918) | 2026-12-15 | Templates and review |
-| S3 | Saayam web manifest | [Open](https://github.com/saayam-for-all/webapp/blob/8d927903d5f1e70c22121b9cf73a3b16a708f53e/package.json) | 2026-12-15 | React dependency |
-| S4 | Saayam mobile manifest | [Open](https://github.com/saayam-for-all/mobileapp/blob/e5de37c17f0edf8235153fbcee6cb681fd471086/package.json) | 2026-12-15 | React Native and Expo |
-| S5 | Stripe Identity | [Open](https://stripe.com/identity) | 2026-12-15 | US price, reach and SDKs |
-| S6 | Stripe document checks | [Open](https://docs.stripe.com/identity/verification-checks?type=document) | 2026-12-15 | Authenticity and review |
-| S7 | Stripe selfie checks | [Open](https://docs.stripe.com/identity/verification-checks?type=selfie) | 2026-12-15 | Face comparison |
-| S8 | Stripe hosted flow | [Open](https://docs.stripe.com/identity/verify-identity-documents?platform=web&type=redirect) | 2026-12-15 | Capture and test cases |
-| S9 | Stripe outcomes | [Open](https://docs.stripe.com/identity/handle-verification-outcomes) | 2026-12-15 | Events and retries |
-| S10 | Stripe redaction | [Open](https://docs.stripe.com/api/identity/verification_sessions/redact) | 2026-12-15 | Session erasure |
-| S11 | Stripe webhook signatures | [Open](https://docs.stripe.com/webhooks/signature) | 2026-12-15 | Event validation |
-| S12 | Stripe service terms | [Open](https://stripe.com/legal/ssa-service-terms) | 2026-12-15 | Identity restrictions, §2.2 |
-| S13 | Didit pricing | [Open](https://didit.me/pricing/) | 2026-12-15 | Bundle and credit |
-| S14 | Didit billing units | [Open](https://help.didit.me/billing-credits/what-counts-as-billable) | 2026-12-15 | Feature prices |
-| S15 | Didit ID verification | [Open](https://didit.me/products/id-verification/) | 2026-12-15 | Documents and reach |
-| S16 | Didit overview | [Open](https://help.didit.me/getting-started/what-is-didit) | 2026-12-15 | Hosted links and SDKs |
-| S17 | Didit sandbox | [Open](https://help.didit.me/getting-started/sandbox-and-testing) | 2026-12-15 | Mock outcomes |
-| S18 | Didit webhooks | [Open](https://help.didit.me/integration/webhooks-basics) | 2026-12-15 | Signatures |
-| S19 | Didit data deletion | [Open](https://help.didit.me/data-privacy/delete-verification-data) | 2026-12-15 | Media and face template |
-| S20 | Didit AML screening | [Open](https://didit.me/products/aml-screening/) | 2026-12-15 | Watchlist scope |
-| S21 | ID.me accepted IDs | [Open](https://help.id.me/hc/en-us/articles/44484601223447-Accepted-IDs-by-country-and-ID-type) | 2026-12-15 | Countries and ID types |
-| S22 | ID.me biometric consent | [Open](https://www.id.me/legal/biometric) | 2026-12-15 | Face use and retention |
-| S23 | ID.me video selfie | [Open](https://help.id.me/hc/en-us/articles/360061369314-How-to-take-an-IDMe-video-selfie) | 2026-12-15 | Liveness flow |
-| S24 | ID.me enterprise | [Open](https://www.id.me/business/progressive-identity-verification) | 2026-12-15 | Wallet and assistance |
-| S25 | ID.me developer guide | [Open](https://docs.id.me/) | 2026-12-15 | API and SDK |
+| S1 | Saayam issue #694 | [Open](https://github.com/saayam-for-all/data/issues/694) | 2026-12-16 | Mandate and stack |
+| S2 | Resubmission instructions | [Open](https://github.com/saayam-for-all/data/issues/694#issuecomment-7334062918) | 2026-12-16 | Templates and review |
+| S3 | Saayam web manifest | [Open](https://github.com/saayam-for-all/webapp/blob/8d927903d5f1e70c22121b9cf73a3b16a708f53e/package.json) | 2026-12-16 | React dependency |
+| S4 | Saayam mobile manifest | [Open](https://github.com/saayam-for-all/mobileapp/blob/e5de37c17f0edf8235153fbcee6cb681fd471086/package.json) | 2026-12-16 | React Native and Expo |
+| S5 | Stripe Identity | [Open](https://stripe.com/identity) | 2026-12-16 | US price, reach and SDKs |
+| S6 | Stripe document checks | [Open](https://docs.stripe.com/identity/verification-checks?type=document) | 2026-12-16 | Authenticity and review |
+| S7 | Stripe selfie checks | [Open](https://docs.stripe.com/identity/verification-checks?type=selfie) | 2026-12-16 | Face comparison |
+| S8 | Stripe hosted flow | [Open](https://docs.stripe.com/identity/verify-identity-documents?platform=web&type=redirect) | 2026-12-16 | Capture and test cases |
+| S9 | Stripe outcomes | [Open](https://docs.stripe.com/identity/handle-verification-outcomes) | 2026-12-16 | Events and retries |
+| S10 | Stripe redaction | [Open](https://docs.stripe.com/api/identity/verification_sessions/redact) | 2026-12-16 | Session erasure |
+| S11 | Stripe webhook endpoints | [Open](https://docs.stripe.com/events/manage-webhook-endpoints) | 2026-12-16 | Signature verification |
+| S12 | Stripe service terms | [Open](https://stripe.com/legal/ssa-service-terms) | 2026-12-16 | Stripe Identity, §2.2(h) |
+| S13 | Didit pricing | [Open](https://didit.me/pricing/) | 2026-12-16 | Bundle and credit |
+| S14 | Didit billing units | [Open](https://help.didit.me/billing-credits/what-counts-as-billable) | 2026-12-16 | Feature prices |
+| S15 | Didit ID verification | [Open](https://didit.me/products/id-verification/) | 2026-12-16 | Documents and reach |
+| S16 | Didit overview | [Open](https://help.didit.me/getting-started/what-is-didit) | 2026-12-16 | Hosted links and SDKs |
+| S17 | Didit sandbox | [Open](https://help.didit.me/getting-started/sandbox-and-testing) | 2026-12-16 | Mock outcomes |
+| S18 | Didit webhooks | [Open](https://help.didit.me/integration/webhooks-basics) | 2026-12-16 | Signatures |
+| S19 | Didit data deletion | [Open](https://help.didit.me/data-privacy/delete-verification-data) | 2026-12-16 | Media and face template |
+| S20 | Didit AML screening | [Open](https://didit.me/products/aml-screening/) | 2026-12-16 | Watchlist scope |
+| S21 | ID.me accepted IDs | [Open](https://help.id.me/hc/en-us/articles/44484601223447-Accepted-IDs-by-country-and-ID-type) | 2026-12-16 | Countries and ID types |
+| S22 | ID.me biometric consent | [Open](https://www.id.me/legal/biometric) | 2026-12-16 | Face use and retention |
+| S23 | ID.me video selfie | [Open](https://help.id.me/hc/en-us/articles/360061369314-How-to-take-an-IDMe-video-selfie) | 2026-12-16 | Liveness flow |
+| S24 | ID.me enterprise | [Open](https://www.id.me/enterprise) | 2026-12-16 | Wallet and assistance |
+| S25 | ID.me developer guide | [Open](https://docs.id.me/home) | 2026-12-16 | API and SDK |
 
 ### 17.1 Source register (continued)
 
 | ID | Source name | URL | Date checked | Used for |
 | --- | --- | --- | --- | --- |
-| S26 | ID.me test access | [Open](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production) | 2026-12-15 | Sandbox and tokens |
-| S27 | ID.me configuration | [Open](https://docs.id.me/guides/open-id-connect/configuration) | 2026-12-15 | Redirect and code exchange |
-| S28 | Veriff plans | [Open](https://www.veriff.com/pricing) | 2026-12-15 | Fees, checks and deletion |
-| S29 | Veriff document list | [Open](https://www.veriff.com/supported-countries) | 2026-12-15 | Country coverage |
-| S30 | Veriff integrations | [Open](https://devdocs.veriff.com/docs/how-to-create-an-integration) | 2026-12-15 | Test decisions and HMAC |
-| S31 | Veriff SDK guide | [Open](https://devdocs.veriff.com/docs/sdk-guide) | 2026-12-15 | Capture options |
-| S32 | Sumsub pricing | [Open](https://sumsub.com/pricing/) | 2026-12-15 | Minimums and plan limits |
-| S33 | Sumsub user verification | [Open](https://docs.sumsub.com/docs/user-verification) | 2026-12-15 | Checks and coverage |
-| S34 | Sumsub WebSDK | [Open](https://docs.sumsub.com/docs/get-started-with-web-sdk) | 2026-12-15 | React and tokens |
-| S35 | Sumsub sandbox | [Open](https://docs.sumsub.com/docs/test-in-sandbox) | 2026-12-15 | Test templates |
-| S36 | Sumsub webhook manager | [Open](https://docs.sumsub.com/docs/webhook-manager) | 2026-12-15 | Digest verification |
-| S37 | Sumsub August release | [Open](https://docs.sumsub.com/changelog/august-2026) | 2026-12-15 | Deletion requests |
-| S38 | Checkr rates | [Open](https://checkr.com/pricing) | 2026-12-15 | US and global packages |
-| S39 | Checkr global screening | [Open](https://checkr.com/international-background-checks) | 2026-12-15 | Record access and media |
-| S40 | Checkr API quick start | [Open](https://docs.checkr.com/get-started/quick-start) | 2026-12-15 | Hosted flow and polling |
-| S41 | Checkr integration guide | [Open](https://docs.checkr.com/apis/getting-started) | 2026-12-15 | Staging and consent |
-| S42 | Checkr partner webhooks | [Open](https://docs.checkr.com/partners/webhooks) | 2026-12-15 | Signature scope |
-| S43 | EU Regulation 2016/679 | [Open](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) | 2026-12-15 | Arts. 5, 6, 9, 10, 35 and 44 |
-| S44 | UK ICO on offence data | [Open](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/criminal-offence-data/what-are-the-rules-on-criminal-offence-data/) | 2026-12-15 | UK processing conditions |
-| S45 | US FTC on reports | [Open](https://www.ftc.gov/business-guidance/resources/using-consumer-reports-what-employers-need-know) | 2026-12-15 | Employment process |
-| S46 | Illinois BIPA §15 | [Open](https://my.ilga.gov/legislation/ilcs/fulltext?DocName=074000140K15) | 2026-12-15 | Release and retention |
-| S47 | UK DBS eligibility | [Open](https://www.gov.uk/guidance/dbs-check-requests-guidance-for-employers) | 2026-12-15 | England and Wales |
-| S48 | France, Service Public | [Open](https://www.service-public.gouv.fr/particuliers/vosdroits/F14710) | 2026-12-15 | Access to bulletin B3 |
-| S49 | Canada, RCMP | [Open](https://rcmp.ca/en/criminal-records/criminal-record-checks/vulnerable-sector-checks) | 2026-12-15 | Vulnerable sector checks |
+| S26 | ID.me test access | [Open](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production) | 2026-12-16 | Sandbox and tokens |
+| S27 | ID.me configuration | [Open](https://docs.id.me/guides/open-id-connect/configuration) | 2026-12-16 | Redirect and code exchange |
+| S28 | Veriff plans | [Open](https://www.veriff.com/pricing) | 2026-12-16 | Fees, checks and deletion |
+| S29 | Veriff document list | [Open](https://www.veriff.com/supported-countries) | 2026-12-16 | Country coverage |
+| S30 | Veriff integrations | [Open](https://devdocs.veriff.com/docs/how-to-create-an-integration) | 2026-12-16 | Test decisions and HMAC |
+| S31 | Veriff SDK guide | [Open](https://devdocs.veriff.com/docs/sdk-guide) | 2026-12-16 | Capture options |
+| S32 | Sumsub pricing | [Open](https://sumsub.com/pricing/) | 2026-12-16 | Minimums and plan limits |
+| S33 | Sumsub user verification | [Open](https://docs.sumsub.com/docs/user-verification) | 2026-12-16 | Checks and coverage |
+| S34 | Sumsub WebSDK | [Open](https://docs.sumsub.com/docs/get-started-with-web-sdk) | 2026-12-16 | React and tokens |
+| S35 | Sumsub sandbox | [Open](https://docs.sumsub.com/docs/test-in-sandbox) | 2026-12-16 | Test templates |
+| S36 | Sumsub webhook manager | [Open](https://docs.sumsub.com/docs/webhook-manager) | 2026-12-16 | Digest verification |
+| S37 | Sumsub August release | [Open](https://docs.sumsub.com/changelog/august-2026) | 2026-12-16 | Deletion requests |
+| S38 | Checkr Pricing and Packages | [Open](https://checkr.com/pricing) | 2026-12-16 | US and global starting rates |
+| S39 | Checkr global screening | [Open](https://checkr.com/international-background-checks) | 2026-12-16 | Record access and media |
+| S40 | Checkr API quick start | [Open](https://docs.checkr.com/get-started/quick-start) | 2026-12-16 | Hosted flow and polling |
+| S41 | Checkr integration guide | [Open](https://docs.checkr.com/apis/getting-started) | 2026-12-16 | Staging and consent |
+| S42 | Checkr partner webhooks | [Open](https://docs.checkr.com/partners/webhooks) | 2026-12-16 | Signature scope |
+| S43 | EU Regulation 2016/679 | [Open](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) | 2026-12-16 | Arts. 5, 6, 9, 10, 35 and 44 |
+| S44 | UK ICO on offence data | [Open](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/criminal-offence-data/what-are-the-rules-on-criminal-offence-data/) | 2026-12-16 | UK processing conditions |
+| S45 | US FTC on reports | [Open](https://www.ftc.gov/business-guidance/resources/using-consumer-reports-what-employers-need-know) | 2026-12-16 | Employment process |
+| S46 | US court on Illinois BIPA, p. 6 | [Open](https://www.govinfo.gov/content/pkg/USCOURTS-cand-5_25-cv-06911/pdf/USCOURTS-cand-5_25-cv-06911-1.pdf#page=6) | 2026-12-16 | §15(a) and (b), retention and release |
+| S47 | UK DBS eligibility | [Open](https://www.gov.uk/guidance/dbs-check-requests-guidance-for-employers) | 2026-12-16 | England and Wales |
+| S48 | France, Service Public | [Open](https://www.service-public.gouv.fr/particuliers/vosdroits/F14710) | 2026-12-16 | Access to bulletin B3 |
+| S49 | Canada, RCMP | [Open](https://rcmp.ca/en/criminal-records/criminal-record-checks/vulnerable-sector-checks) | 2026-12-16 | Vulnerable sector checks |
+| S50 | Checkr identity verification | [Open](https://checkr.com/background-check/identity-verification) | 2026-12-16 | Document and live selfie checks |
+| S51 | Review of PR #775 | [Open](https://github.com/saayam-for-all/data/pull/775#issuecomment-7793235196) | 2026-12-16 | Basic+ comparison at 10% |
 
 ### 17.2 Glossary
 
@@ -531,6 +550,6 @@ A sandbox tests workflow behavior. It cannot establish forgery detection rates o
 | ID.me | S21–S27. Verify partner access and obtain a price. |
 | Veriff Premium | S28–S31. Confirm plan entitlements and live behavior. |
 | Sumsub Basic | S32–S37. Verify conditional features and deletion rights. |
-| Checkr | S38–S42. Decide country and search scope for every role. |
+| Checkr | S38–S42 and S50. Confirm ID support and search scope for each role. |
 
 A missing provider feature can be addressed through an approved Saayam process. For example, BR-14 still needs a named appeals owner even where a provider supports a retry. No provider received full credit for BR-02.
