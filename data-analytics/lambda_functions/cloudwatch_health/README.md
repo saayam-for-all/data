@@ -1,4 +1,4 @@
-# CloudWatch Infrastructure Health API
+﻿# CloudWatch Infrastructure Health API
 
 Related issue: #622
 
@@ -16,9 +16,10 @@ AWS Region: `us-east-1`
 | Service | Monitoring |
 |---|---|
 | API Gateway (`request-microservice-api`, stage `dev`) | 5XX error rate and P95 latency |
-| RDS (`saayam-dev-rds`) | CPU utilization and free storage |
+| Lambda (`createRequest`, version `14`) | Error rate and throttles |
+| RDS (`saayam-dev-rds`) | CPU utilization, database connections, and free storage |
 
-Eight CloudWatch alarms are configured: four Warning and four Critical.
+Fourteen CloudWatch alarms are configured across three services: seven Warning and seven Critical.
 
 Additional services and environments require corresponding CloudWatch alarms and configuration mappings.
 
@@ -72,7 +73,7 @@ python -m pytest data-analytics/lambda_functions/cloudwatch_health/tests -v
 
 The current implementation has 38 passing automated tests covering alarm retrieval, health classification, aggregation, issue handling, configuration validation, and Lambda responses.
 
-Live CloudWatch retrieval and the Healthy-state API response were also validated against the eight development alarms.
+Live CloudWatch retrieval and the Healthy-state API response were validated against all 14 development alarms across three services.
 
 ## Integration Notes
 
@@ -92,7 +93,7 @@ The endpoint should retrieve current alarm states on each invocation. Frontend p
 
 ## Known Limitations
 
-- Only API Gateway and RDS development alarms are currently configured.
+- Only API Gateway, createRequest Lambda version 14, and RDS development alarms are currently configured. Lambda alarm mappings must be reviewed if the monitored function version changes.
 - Production monitoring is not configured.
 - Live testing has confirmed the Healthy path; abnormal alarm states are covered through mocked tests.
 - AWS Lambda deployment and API Gateway integration have not yet been verified.

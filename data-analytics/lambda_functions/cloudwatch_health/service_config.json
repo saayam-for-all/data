@@ -38,11 +38,61 @@
         ]
       },
       {
+        "serviceId": "createRequest-v14",
+        "serviceName": "createRequest Lambda (version 14)",
+        "accountId": "992382592437",
+        "region": "us-east-1",
+        "alarms": [
+          {
+            "name": "saayam-dev-lambda-createRequest-v14-errorrate-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "Lambda createRequest v14 error rate critical threshold exceeded",
+            "issueKey": "lambda-error-rate"
+          },
+          {
+            "name": "saayam-dev-lambda-createRequest-v14-errorrate-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "Lambda createRequest v14 error rate warning threshold exceeded",
+            "issueKey": "lambda-error-rate"
+          },
+          {
+            "name": "saayam-dev-lambda-createRequest-v14-throttles-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "Lambda createRequest v14 sustained throttling detected",
+            "issueKey": "lambda-throttles"
+          },
+          {
+            "name": "saayam-dev-lambda-createRequest-v14-throttles-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "Lambda createRequest v14 throttling detected",
+            "issueKey": "lambda-throttles"
+          }
+        ]
+      },
+      {
         "serviceId": "saayam-dev-rds",
         "serviceName": "Saayam Development RDS",
         "accountId": "992382592437",
         "region": "us-east-1",
         "alarms": [
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-connections-critical",
+            "severity": "critical",
+            "required": true,
+            "description": "RDS database connections critical threshold exceeded",
+            "issueKey": "db-connections"
+          },
+          {
+            "name": "saayam-dev-rds-saayam-dev-rds-connections-warning",
+            "severity": "warning",
+            "required": true,
+            "description": "RDS database connections warning threshold exceeded",
+            "issueKey": "db-connections"
+          },
           {
             "name": "saayam-dev-rds-saayam-dev-rds-cpu-critical",
             "severity": "critical",
