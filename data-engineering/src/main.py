@@ -8,11 +8,15 @@ from typing import List, Optional
 from dotenv import load_dotenv
 
 from src.utils.time_filters import resolve_date_range, date_range_clause, trend_bucket
+from src.organization_representatives.router import router as organization_representatives_router
+
 
 # Load environment variables
 load_dotenv()
 
 app = FastAPI()
+app.include_router(organization_representatives_router)
+
 
 # Secret key for JWT
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key")
