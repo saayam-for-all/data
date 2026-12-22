@@ -4,6 +4,7 @@ The scripts generate CSV files for the following tables:
 
 - `volunteer_applications`
 - `user_skills`
+- `user_org_map`
 
 # Scripts Overview
 
@@ -52,6 +53,24 @@ This table is derived from the `skill_codes` field in `volunteer_applications`.
 For each skill associated with a volunteer, a row is created.
 
 Because volunteers may have multiple skills, this table can contain **more than 100 rows**.
+
+---
+
+## user_org_map.py
+
+Generates `user_org_map.csv` for local Organization Representatives API testing.
+It uses the checked-in `users.csv` and `organizations.csv` from
+`data-analytics/mock-data-generation`. Use those same parent files when loading the fixture.
+
+Run from the repository root:
+
+```bash
+python database/mock-data-generation/user_org_map.py
+```
+
+The script regenerates the same mappings from unchanged inputs. Five existing
+organizations have no representative rows for negative testing. The timestamp
+columns store UTC values without a timezone suffix to match PostgreSQL.
 
 ---
 
