@@ -1,0 +1,18 @@
+[
+  {"name": "direct invocation", "event": {"org_id": "ORG-001"}, "status": 200, "total": 2},
+  {"name": "API Gateway JSON string body", "event": {"body": "{\"org_id\": \"ORG-001\"}"}, "status": 200, "total": 2},
+  {"name": "body as an object", "event": {"body": {"org_id": "ORG-001"}}, "status": 200, "total": 2},
+  {"name": "surrounding spaces are trimmed", "event": {"org_id": "  ORG-001  "}, "status": 200, "total": 2},
+  {"name": "NULL and blank address fields", "event": {"org_id": "ORG-002"}, "status": 200, "total": 3},
+  {"name": "duplicate mapping returned once", "event": {"org_id": "ORG-003"}, "status": 200, "total": 1},
+  {"name": "no representatives", "event": {"org_id": "ORG-999"}, "status": 200, "total": 0},
+  {"name": "empty event", "event": {}, "status": 400, "error": "Missing required field: org_id"},
+  {"name": "null body", "event": {"body": null}, "status": 400, "error": "Missing required field: org_id"},
+  {"name": "empty string body", "event": {"body": ""}, "status": 400, "error": "Missing required field: org_id"},
+  {"name": "null org_id", "event": {"org_id": null}, "status": 400, "error": "Missing required field: org_id"},
+  {"name": "blank org_id", "event": {"org_id": "   "}, "status": 400, "error": "Missing required field: org_id"},
+  {"name": "numeric org_id", "event": {"org_id": 1}, "status": 400, "error": "org_id must be a string"},
+  {"name": "invalid characters", "event": {"org_id": "ORG-001' OR '1'='1"}, "status": 400, "error": "org_id may contain only letters, numbers, hyphens and underscores"},
+  {"name": "malformed JSON", "event": {"body": "{org_id: ORG-001"}, "status": 400, "error": "Request body must be valid JSON"},
+  {"name": "body is a JSON array", "event": {"body": "[\"ORG-001\"]"}, "status": 400, "error": "Request body must be a JSON object"}
+]

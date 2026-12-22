@@ -1,0 +1,3 @@
+# psycopg2 and aws-lambda-powertools are provided as Lambda Layers on AWS,
+# not bundled in the deployment package. For local development they come from
+# data-engineering/requirements.txt (aws-lambda-powertools is not needed locally).
