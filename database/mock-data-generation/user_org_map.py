@@ -1,4 +1,11 @@
-"""Generate representative mappings from the checked-in Virginia mock data."""
+"""Generate representative mappings from data-analytics/mock-data-generation.
+
+Run from the repository root:
+    python database/mock-data-generation/user_org_map.py
+
+Load the fixture with the same source users and organizations. PostgreSQL
+stores these UTC timestamps without a timezone suffix.
+"""
 
 import csv
 from datetime import datetime, timedelta
