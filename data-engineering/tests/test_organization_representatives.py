@@ -315,6 +315,110 @@ def test_invalid_schema_is_rejected(fake_db, monkeypatch):
     assert connection.query is None
 
 
+def test_error_logs_do_not_leak_details(fake_db, caplog):
+    """Failure logs carry the error class and SQLSTATE only, never driver text or parameters."""
+
+    class UndefinedTable(Exception):
+        pgcode = "42P01"
+
+    fake_db(error=UndefinedTable('relation "x" does not exist; user=secret_user host=db.internal'))
+
+    with caplog.at_level("INFO"):
+        status, _, _ = invoke({"org_id": "ORG-PARAM-VALUE"})
+
+    assert status == 500
+    assert "UndefinedTable (SQLSTATE 42P01)" in caplog.text
+    for leaked in ("secret_user", "db.internal", "ORG-PARAM-VALUE", "does not exist", "Traceback"):
+        assert leaked not in caplog.text
+
+
+def test_missing_settings_logged_by_name_only(monkeypatch, caplog):
+    """Configuration errors name the missing variables without logging any values."""
+    monkeypatch.setenv("DB_HOST", "secret-host.internal")
+    monkeypatch.setenv("DB_NAME", "secret_db")
+    monkeypatch.setenv("DB_USER", "secret_user")
+    monkeypatch.delenv("DB_PASSWORD", raising=False)
+
+    with caplog.at_level("INFO"):
+        status, body, _ = invoke({"org_id": "ORG-001"})
+
+    assert status == 500 and body == {"error": "Internal server error"}
+    assert "Missing database settings: DB_PASSWORD" in caplog.text
+    for leaked in ("secret-host.internal", "secret_db", "secret_user"):
+        assert leaked not in caplog.text
+
+
+def test_invalid_connect_timeout_returns_500(monkeypatch):
+    """A non-numeric DB_CONNECT_TIMEOUT is a configuration error."""
+    for name in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("DB_CONNECT_TIMEOUT", "soon")
+
+    status, body, _ = invoke({"org_id": "ORG-001"})
+
+    assert status == 500 and body == {"error": "Internal server error"}
+
+
+def test_success_logs_contain_no_contact_details(fake_db, caplog):
+    """Successful requests log the org_id and count, not representative details."""
+    fake_db([JOHN])
+
+    with caplog.at_level("INFO"):
+        invoke({"org_id": "ORG-001"})
+
+    assert "Returned 1 representatives for org_id='ORG-001'" in caplog.text
+    for value in JOHN:
+        if value:
+            assert value not in caplog.text
+
+
+def test_db_connection_is_read_only_and_uses_environment(monkeypatch):
+    """The real connection factory reads settings from the environment and opens a read-only session."""
+    calls = {}
+
+    class Connection:
+        def set_session(self, **kwargs):
+            calls["session"] = kwargs
+
+    def connect(**kwargs):
+        calls["connect"] = kwargs
+        return Connection()
+
+    for name, value in {"DB_HOST": "h", "DB_NAME": "n", "DB_USER": "u", "DB_PASSWORD": "p"}.items():
+        monkeypatch.setenv(name, value)
+    for name in ("DB_PORT", "DB_SSLMODE", "DB_CONNECT_TIMEOUT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(api.psycopg2, "connect", connect)
+
+    api._db_connection()
+
+    assert calls["connect"] == {
+        "host": "h", "port": "5432", "database": "n", "user": "u", "password": "p",
+        "sslmode": "require", "connect_timeout": 10,
+    }
+    assert calls["session"] == {"readonly": True, "autocommit": True}
+
+
+def test_db_connection_closed_if_session_setup_fails(monkeypatch):
+    """A connection is closed if it cannot be switched to a read-only session."""
+    state = {"closed": False}
+
+    class Connection:
+        def set_session(self, **kwargs):
+            raise RuntimeError("unsupported")
+
+        def close(self):
+            state["closed"] = True
+
+    for name in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(api.psycopg2, "connect", lambda **kwargs: Connection())
+
+    with pytest.raises(RuntimeError):
+        api._db_connection()
+    assert state["closed"]
+
+
 def test_sample_events(fake_db):
     """The documented sample payloads produce the expected status codes."""
     path = Path(api.__file__).with_name("sample_events.json")

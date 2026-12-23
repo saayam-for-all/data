@@ -5,7 +5,8 @@ organization in user_org_map, with their name, address, email and contact
 number from users.
 
 Authentication and authorization are enforced by API Gateway, as for the other
-Lambdas in this repository. Representative contact details are never logged.
+Lambdas in this repository. Logs contain only org_id, counts, error classes and
+SQLSTATE codes: never contact details, credentials, SQL text or driver messages.
 """
 
 import base64
@@ -60,6 +61,11 @@ QUERY_TEMPLATE = """
 """
 
 ConnectionFactory = Callable[[], Any]
+REQUIRED_DB_SETTINGS = ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD")
+
+
+class DatabaseConfigurationError(RuntimeError):
+    """Raised when database settings are missing or invalid; messages never contain values."""
 
 
 def _response(status_code: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -163,31 +169,47 @@ def _schema_name() -> str:
     """Return the configured database schema, rejecting unsafe identifiers."""
     schema = os.getenv("DB_SCHEMA", DEFAULT_SCHEMA)
     if not SCHEMA_PATTERN.match(schema):
-        raise RuntimeError("DB_SCHEMA is not a valid schema name")
+        raise DatabaseConfigurationError("DB_SCHEMA is not a valid schema name")
     return schema
+
+
+def _db_settings() -> dict[str, Any]:
+    """Read database settings from environment variables."""
+    missing = [name for name in REQUIRED_DB_SETTINGS if not os.environ.get(name)]
+    if missing:
+        raise DatabaseConfigurationError(f"Missing database settings: {', '.join(missing)}")
+    try:
+        connect_timeout = int(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
+    except ValueError:
+        raise DatabaseConfigurationError("DB_CONNECT_TIMEOUT must be an integer") from None
+    return {
+        "host": os.environ["DB_HOST"],
+        "port": os.environ.get("DB_PORT", "5432"),
+        "database": os.environ["DB_NAME"],
+        "user": os.environ["DB_USER"],
+        "password": os.environ["DB_PASSWORD"],
+        "sslmode": os.environ.get("DB_SSLMODE", "require"),
+        "connect_timeout": connect_timeout,
+    }
 
 
 def _db_connection() -> Any:
     """Create a read-only PostgreSQL connection from environment variables."""
     if psycopg2 is None:
-        raise RuntimeError("psycopg2 is required for database mode")
-    connection = psycopg2.connect(
-        host=os.environ["DB_HOST"],
-        port=os.environ.get("DB_PORT", "5432"),
-        database=os.environ["DB_NAME"],
-        user=os.environ["DB_USER"],
-        password=os.environ["DB_PASSWORD"],
-        sslmode=os.environ.get("DB_SSLMODE", "require"),
-        connect_timeout=int(os.environ.get("DB_CONNECT_TIMEOUT", "10")),
-    )
-    connection.set_session(readonly=True, autocommit=True)
+        raise DatabaseConfigurationError("psycopg2 is not installed")
+    connection = psycopg2.connect(**_db_settings())
+    try:
+        connection.set_session(readonly=True, autocommit=True)
+    except Exception:
+        connection.close()
+        raise
     return connection
 
 
 def _build_query(schema: str) -> Any:
     """Compose the representatives query with a safely quoted schema name."""
     if sql is None:
-        raise RuntimeError("psycopg2 is required for database mode")
+        raise DatabaseConfigurationError("psycopg2 is not installed")
     return sql.SQL(QUERY_TEMPLATE).format(schema=sql.Identifier(schema))
 
 
@@ -231,8 +253,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     try:
         body = get_representatives(org_id)
-    except Exception:
-        logger.exception("Failed to fetch representatives for org_id=%r", org_id)
+    except DatabaseConfigurationError as error:
+        logger.error("Organization representatives configuration error: %s", error)
+        return _response(500, {"error": INTERNAL_ERROR})
+    except Exception as error:
+        logger.error(
+            "Organization representatives query failed: %s (SQLSTATE %s)",
+            type(error).__name__,
+            getattr(error, "pgcode", None) or "n/a",
+        )
         return _response(500, {"error": INTERNAL_ERROR})
 
     logger.info(
