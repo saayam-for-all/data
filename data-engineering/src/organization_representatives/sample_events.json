@@ -1,0 +1,21 @@
+{
+  "valid_direct_invocation": {
+    "org_id": "ORG-001"
+  },
+  "valid_api_gateway": {
+    "body": "{\"org_id\": \"ORG-001\"}"
+  },
+  "unknown_organization": {
+    "org_id": "ORG-999"
+  },
+  "missing_org_id": {},
+  "blank_org_id": {
+    "org_id": "   "
+  },
+  "non_string_org_id": {
+    "org_id": 1
+  },
+  "malformed_body": {
+    "body": "{not json"
+  }
+}
