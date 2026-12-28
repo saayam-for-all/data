@@ -6,35 +6,35 @@
 |---|---|
 | Issue | #694 — Product analysis: Identity verification for volunteer onboarding |
 | Author | Anvitha Sathenapally (GitHub: Anvitha1811) |
-| Date | 2026-12-08 |
-| Version | 0.5 |
-| Status | Draft — stakeholder review; key public prices checked; other evidence pending |
+| Date | 2026-12-27 |
+| Version | 0.6 |
+| Status | Draft — revised after reviewer feedback; dated public-source audit completed; contractual and pilot validation pending |
 | Reviewers | Sahil / Sana / Monika |
 | Scope of work done | Public research only; no accounts, vendor contact, real IDs, personal data or credentials |
 
 ## 2. Executive summary (same as the separate Decision Brief)
 
-**Problem.** Saayam needs to verify identity before promotion. Manual outsourced review is the initial model; its actual accuracy, workload and criminal coverage are unconfirmed.
+**Problem.** Saayam must verify volunteer identity before promotion. Manual outsourced review is the initial model; actual accuracy, workload and criminal-record coverage are unconfirmed.
 
-**Recommendation (Judgment).** Evaluate Didit for identity, with Veriff as runner-up. Evaluate Checkr for separate lawful criminal screening, with Sterling as a conditional alternative. Proposed screening is limited to safeguarding-sensitive roles only if leadership approves a scope change; otherwise retain the original screening requirement. Do not approve production until actual country/document coverage, lawful screening and privacy terms are confirmed.
+**Recommendation.** Select Didit for identity verification and Checkr for separate criminal screening as the preferred combination for a synthetic-only pilot. Use Veriff as the identity backup and Sterling as a screening alternative if equivalent coverage and pricing are confirmed. Production requires approval of provider eligibility, country/document coverage, lawful screening and privacy terms.
 
-**Estimated monthly cost (USD; provisional rates)**
+**Estimated monthly vendor cost (USD; public list-price benchmark)**
 
-| Applicants | Identity | Screening (25%) | Total |
-| --- | --- | --- | --- |
-| 100 | $33 | $800+ | $833+ |
-| 500 | $165 | $4,000+ | $4,165+ |
-| 1000 | $330 | $8,000+ | $8,330+ |
+| Applicants | Didit identity | Checkr screening (10%) | Total |
+| --- | ---: | ---: | ---: |
+| 100 | $33.00 | $299.90 | $332.90 |
+| 500 | $165.00 | $1,499.50 | $1,664.50 |
+| 1,000 | $330.00 | $2,999.00 | $3,329.00 |
 
-Estimate: 25% screened is an illustrative assumption, not approved policy. Prices exclude taxes, retries and staff time; international screening may substitute adverse media, which is not criminal evidence.
+Assumptions: $0.33 per identity check and $29.99 per Checkr US Basic report [DID-01, CHK-01]. The 10% share is a planning assumption, not approved policy. Screen only safeguarding-sensitive roles if leadership approves that change. Until then, screen every applicant required under the original policy where lawful; hold and escalate if screening is unavailable. US Basic excludes county searches; international packages and pending-case availability vary. Taxes, add-ons, retries and staff time are excluded.
 
-**Top three risks.** Incomplete criminal records: hold and escalate. Excess cost: approve budget or revise scope. Biometric exposure: approve retention and access controls.
+**Top three risks.** Incomplete criminal records: hold and escalate. Excess cost: obtain budget approval or revise scope through leadership. Biometric exposure: approve retention and access controls.
 
-**Decision needed.** ☐ Approve synthetic-only Didit/Veriff pilot. ☐ Approve country/role screening policy. ☐ Consider $5,000 monthly planning ceiling at 500 applicants (Proposed, not a quote). ☐ Name legal/privacy owner.
+**Decision needed.** Approve the synthetic-only Didit + Checkr pilot, confirm the country/role screening policy, name the legal/privacy owner, and consider a **$2,000 monthly vendor planning ceiling at 500 applicants**. The ceiling is the $1,664.50 benchmark plus $335.50 (~20.2%) contingency, not a quote or approved budget. If 100% must be screened, the US Basic benchmark rises to $15,160; seek a separate budget before rollout.
 
 **Decision record.** No decision recorded; owner and date pending leadership.
 
-**Next step.** Product lead to confirm country mix, scope and budget within five business days of review (Proposed).
+**Next step.** Product lead to confirm country mix, scope and budget within five business days of review (proposed).
 
 ## 3. Business context and problem statement
 
@@ -130,13 +130,13 @@ Future architecture: web frontend requests a hosted session through API Gateway 
 
 ## 9. Market overview and shortlist
 
-Eight candidates selected for existing Stripe relationship, international identity capabilities, pricing visibility, or dedicated volunteer/criminal screening. Public documentation only; no vendor contact or account creation. Identity providers: Stripe Identity, Didit, ID.me, Sumsub, Veriff, Persona. Screening providers: Checkr and Sterling/First Advantage. Selection criteria: relevance to government ID or criminal screening, international applicability, public evidence, affordability and hosted or future API feasibility. Include Stripe, Didit and ID.me as requested; retain screening specialists because identity checks alone do not meet BR-02. Unknown pricing or eligibility is a research gap, not proof of unsuitability. This is not an exhaustive market survey. Source register in Section 17 contains preliminary research references requiring reopening before submission.
+Eight candidates selected for existing Stripe relationship, international identity capabilities, pricing visibility, or dedicated volunteer/criminal screening. Public documentation only; no vendor contact or account creation. Identity providers: Stripe Identity, Didit, ID.me, Sumsub, Veriff, Persona. Screening providers: Checkr and Sterling/First Advantage. Selection criteria: relevance to government ID or criminal screening, international applicability, public evidence, affordability and hosted or future API feasibility. Include Stripe, Didit and ID.me as requested; retain screening specialists because identity checks alone do not meet BR-02. Unknown pricing or eligibility is a research gap, not proof of unsuitability. This is not an exhaustive market survey. Section 17 records each public source checked on 2026-12-27, its supported finding, and any access limitations or replacement references.
 
 ## 10. Vendor evaluation
 
 Judgment: Didit leads the provisional ranking, followed by Veriff. Separate lawful criminal screening is needed.
 
-All scores remain provisional analyst judgments, not verified performance. The pricing recheck supports retaining the existing cost scores; other scores are unchanged pending detailed evidence. A zero for unknown cost is a conservative scoring convention, not evidence of high price.
+All scores remain provisional analyst judgments, not verified performance. The public-source recheck supports retaining the provisional scores; actual outcomes, applicant coverage, contract eligibility and integration effort remain untested. A zero for unknown cost is a conservative scoring convention, not evidence of high price.
 
 ### 10.1 What each provider covers
 
@@ -173,23 +173,23 @@ Formula: sum(score × weight / 5). Sensitivity sets cost to 30 and scales other 
 | Vendor | Strength / scoring rationale | Limitation / notable finding |
 |---|---|---|
 | Stripe [STR-02, STR-03, STR-04, STR-05, STR-07] | Hosted identity and API; account eligibility unconfirmed | Volunteer use eligibility and independent liveness need confirmation; criminal checks unestablished |
-| Didit [DID-02, DID-03, DID-04, DID-05] | Low preliminary unit price, document and biometric checks | Published $10 monthly credit for eligible work-email registrations; criminal checks unestablished |
+| Didit [DID-01, DID-02, DID-03, DID-04, DID-05] | Low public unit price, document and biometric checks | Eligible work-email registrations may receive monthly credit; criminal checks unestablished |
 | ID.me [IDM-03, IDM-04, IDM-05, IDM-06, IDM-07, IDM-08] | Assisted and reusable identity | Pricing unknown; international workflows may impose extra steps |
-| Sumsub [SUM-02, SUM-03, SUM-05, SUM-06, SUM-07, SUM-09] | Identity, AML and reviewer workflows | Monthly minimum; criminal watchlists not court searches |
+| Sumsub [SUM-01, SUM-03, SUM-04, SUM-05, SUM-06, SUM-07, SUM-09] | Identity, AML and reviewer workflows | Monthly minimum; criminal watchlists not court searches |
 | Veriff [VER-02, VER-03, VER-04, VER-05, VER-06] | Competitive identity pricing, human review on qualifying plans | Human review on Plus/Premium; API deletion on Premium; AML add-on $0.64 [VER-01]; retention terms pending |
-| Persona [PER-02, PER-03] | Configurable workflows and privacy controls | Annual commitment and service-unit billing uncertainty |
-| Checkr [CHK-02, CHK-03, CHK-04, CHK-05, CHK-06, CHK-07] | Dedicated criminal screening and US biometric capability | International adverse media may substitute for criminal search; high cost |
-| Sterling [STE-01, STE-02, STE-03, STE-04] | Volunteer-specific screening and reusable reports | International volunteer pricing and parent API compatibility unknown |
+| Persona [PER-02, PER-03, PER-04, PER-05, PER-06] | Configurable workflows and privacy controls | Annual commitment and service-unit billing uncertainty |
+| Checkr [CHK-02, CHK-03, CHK-04, CHK-05, CHK-06, CHK-07] | Dedicated criminal screening and US biometric capability | US Basic excludes county searches; international adverse media may substitute for criminal search |
+| Sterling [STE-01, STE-03, STE-04, STE-05] | Volunteer-specific screening and reusable reports | International volunteer pricing and parent API compatibility unknown |
 
 
 
 ## 11. Cost analysis
 
-Estimate: at 500 applicants, $165 identity + $4,000 screening (25%) = $4,165 minimum illustrative monthly cost. One completed check per applicant; actual country mix unknown.
+Benchmark: at 500 applicants, $165.00 identity + $1,499.50 screening (10%) = $1,664.50 monthly. One completed identity check per applicant; one Checkr US Basic report per screened applicant. The actual country mix and package requirements are unknown.
 
 ### 11.1 Identity check: cost per month
 
-USD, preliminary research estimates, not quotations. Six provider pricing pages were checked on 2026-12-08; actual invoices, eligibility and other rates remain unconfirmed. Monthly minimum model: max(minimum, volume × unit rate), where applicable. Exclude taxes, retries, optional checks, setup, court fees and internal labor.
+USD, preliminary research estimates, not quotations. Public provider pricing pages were rechecked on 2026-12-27; actual invoices, eligibility and other rates remain unconfirmed. Monthly minimum model: max(minimum, volume × unit rate), where applicable. Exclude taxes, retries, optional checks, setup, court fees and internal labor.
 
 | Vendor/plan | Unit rate | Minimum/commitment | Trial/free notes | 100 | 500 | 1,000 |
 |---|---:|---|---|---:|---:|---:|
@@ -210,19 +210,21 @@ USD, preliminary research estimates, not quotations. Six provider pricing pages 
 | --- | --- | --- | --- | --- |
 | Checkr US Basic [CHK-01] | $29.99 | $2,999 | $14,995 | $29,990 |
 | Checkr International Basic [CHK-01] | $32+ | $3,200+ | $16,000+ | $32,000+ |
-| Sterling illustration [STE-01] | $10 | $1,000 | $5,000 | $10,000 |
+| Sterling [STE-01, STE-05] | Quote required | Unknown | Unknown | Unknown |
 
-International Basic may substitute adverse media; pending-case coverage not established. Country-specific quotes pending.
+These rows assume all applicants receive a report; Section 11.3 applies the 10% planning share. US Basic includes SSN trace, sex-offender search, global watchlist and national criminal search; county searches and other add-ons cost extra. International Basic starts at $32 and can substitute adverse media; pending-case coverage is not established [CHK-01, CHK-02, CHK-11]. Sterling advertises variable volunteer packages, but comparable scope and pricing are not established, so no Sterling unit price is assumed. Country-specific quotes remain pending.
 
 ### 11.3 Total for recommended option
 
 | Scenario | 100 | 500 | 1,000 |
-| --- | --- | --- | --- |
-| Identity only | $33 | $165 | $330 |
-| Identity + 25% screening | $833+ | $4,165+ | $8,330+ |
-| Identity + 100% screening | $3,233+ | $16,165+ | $32,330+ |
+| --- | ---: | ---: | ---: |
+| Identity only | $33.00 | $165.00 | $330.00 |
+| Identity + 10% screening | $332.90 | $1,664.50 | $3,329.00 |
+| Identity + 100% screening | $3,032.00 | $15,160.00 | $30,320.00 |
 
-Estimate: N × $0.33 + N × screening share × $32. Candidate sources DID-01, CHK-01.
+Formula: N × $0.33 + N × screening share × $29.99 [DID-01, CHK-01]. The US Basic rate is a shared comparison benchmark, not a worldwide quote or evidence that Basic meets every required criminal check.
+
+**Proposed ceiling at 500 applicants:** $2,000/month in vendor charges = $1,664.50 benchmark + $335.50 contingency (~20.2%). The buffer may cover limited variation, not all add-ons, taxes, international costs or staffing. Finance must approve the ceiling and reforecast the actual country/package mix. If leadership does not approve screening only safeguarding-sensitive roles, the original requirement remains: screen every applicant required under the existing policy where lawful; defer and escalate unavailable checks. At 100% the benchmark is $15,160/month; a separate budget is required. Do not reduce mandatory screening to meet the ceiling.
 
 ### 11.4 What could raise the cost
 
@@ -238,13 +240,13 @@ Manual comparison (illustrative): 15 minutes per applicant at $20/hour = $5 econ
 | Vendor | Hosted / embedded / SDK | API / callbacks / sandbox | Effort and rationale |
 |---|---|---|---|
 | Stripe [STR-02, STR-03, STR-04, STR-05, STR-07] | Hosted, modal, mobile SDK | REST, webhooks, test mode | Low relative effort if existing account eligible |
-| Didit [DID-02, DID-03, DID-04, DID-05] | Hosted/no-code, SDK | REST, webhooks, sandbox | Medium: new workflow and vendor |
+| Didit [DID-02, DID-03, DID-04, DID-05] | Hosted/no-code; SDK availability by plan to confirm | API and webhooks advertised; sandbox access to confirm | Medium: new workflow and vendor |
 | ID.me [IDM-03, IDM-04, IDM-05, IDM-06, IDM-07, IDM-08] | Hosted/pop-up, SDK unverified | REST/OIDC, callbacks, sandbox; full webhook scope unknown | Medium: token and policy configuration |
-| Sumsub [SUM-02, SUM-03, SUM-05, SUM-06, SUM-07, SUM-09] | Hosted links, WebSDK, mobile SDK | REST, webhooks, sandbox | Medium: signed requests and workflow configuration |
+| Sumsub [SUM-01, SUM-03, SUM-04, SUM-05, SUM-06, SUM-07, SUM-09] | Hosted links, WebSDK, mobile SDK | REST, webhooks, sandbox | Medium: signed requests and workflow configuration |
 | Veriff [VER-02, VER-03, VER-04, VER-05, VER-06] | Hosted, web/mobile SDK | REST, webhooks, test integration | Medium: session and decision mapping |
-| Persona [PER-02, PER-03] | Hosted, iframe/modal, mobile SDK | REST, webhooks, sandbox; direct ID API tier-dependent | Medium: inquiry templates and plan constraints |
+| Persona [PER-02, PER-03, PER-04, PER-05, PER-06] | Hosted, iframe/modal, mobile SDK | REST and webhooks; integration testing documented; direct ID API and sandbox access by plan to confirm | Medium: inquiry templates and plan constraints |
 | Checkr [CHK-02, CHK-03, CHK-04, CHK-05, CHK-06, CHK-07] | Hosted candidate flow; US embedded options | REST, webhooks, staging access conditional | Medium hosted; high self-hosted compliance effort |
-| Sterling [STE-01, STE-02, STE-03, STE-04] | Hosted volunteer portal; SDK unverified | Parent API/sandbox; volunteer callbacks unverified | High future integration uncertainty; manual phase simpler |
+| Sterling [STE-01, STE-03, STE-04, STE-05] | Hosted volunteer portal; SDK unverified | First Advantage API/sandbox advertised; volunteer product callbacks unverified | High future integration uncertainty; manual phase simpler |
 
 All REST-based integrations are conceptually compatible with Python Lambda/API Gateway and PostgreSQL status storage; no integration has been tested. Existing Stripe account is a potential advantage only for Stripe. Manual phase requires confirmation that authorized dashboard users can initiate hosted checks without engineering work. Sandbox simulations cannot prove real-world accuracy.
 
@@ -256,15 +258,15 @@ Counsel must approve lawful processing, screening eligibility and retention befo
 
 Require lawful purpose and jurisdiction-specific legal basis before collecting IDs or criminal information. Consent alone may not authorize criminal-record processing (including GDPR Article 10 restrictions). Review US FCRA applicability, disclosures, authorization, dispute and adverse-action obligations with counsel. Provide biometric notice and applicable consent, accessible alternatives, data subject rights and cross-border safeguards. Do not equate arrests, pending cases, adverse media or watchlist matches with guilt. Do not infer a clean record from missing coverage.
 
-Vendor due diligence (questions to confirm, not established contractual terms): Stripe use-case restrictions and retention; Didit plan-specific retention/deletion; ID.me wallet and biometric retention; Sumsub DPA and residency; Veriff archival retention and secondary use; Persona configured deletion and service tiers; Checkr report retention and consumer rights; Sterling volunteer-product DPA and international transfers. All require contractual confirmation. Public-policy due diligence should explicitly confirm controller/processor roles, biometric deletion triggers, archival retention, secondary use, subprocessors, residency and applicant dispute rights. Do not assume deletion on account closure or a universal retention period. Candidate privacy references: IDM-09, IDM-10, VER-07, VER-08, VER-09, PER-03; other vendor-specific retention and transfer evidence remains outstanding. Store minimum necessary status metadata, enforce role-based access, encryption and audit logs; define deletion and incident response procedures before production.
+Vendor due diligence (questions to confirm, not established contractual terms): Stripe use-case restrictions and retention; Didit plan-specific retention/deletion; ID.me wallet and biometric retention; Sumsub DPA and residency; Veriff archival retention and secondary use; Persona configured deletion and service tiers; Checkr report retention and consumer rights; Sterling volunteer-product DPA and international transfers. All require contractual confirmation. Public-policy due diligence should explicitly confirm controller/processor roles, biometric deletion triggers, archival retention, secondary use, subprocessors, residency and applicant dispute rights. Do not assume deletion on account closure or a universal retention period. Public privacy references: IDM-09, IDM-10, VER-07, VER-08, VER-09 and PER-05. Public policies do not establish Saayam-specific terms; other vendor retention and transfer evidence remains outstanding. Store minimum necessary status metadata, enforce role-based access, encryption and audit logs; define deletion and incident response procedures before production.
 
-| Issue | Candidate legal source | Action / owner |
+| Issue | Public legal source | Action / owner |
 |---|---|---|
-| EU biometric processing | GDPR Art. 9 (LEG-01) | Confirm lawful basis / privacy counsel |
-| EU criminal records | GDPR Art. 10 (LEG-01) | Confirm national authorization / counsel |
+| EU biometric processing | GDPR Art. 9 (LEG-05) | Confirm lawful basis / privacy counsel |
+| EU criminal records | GDPR Art. 10 (LEG-05) | Confirm national authorization / counsel |
 | UK criminal records | UK DPA 2018 (LEG-03) | Confirm applicable condition / counsel |
 | US consumer reports | FTC guidance (LEG-02) | Determine volunteer applicability / counsel |
-| Illinois biometrics | BIPA (LEG-04) | Confirm notice, consent and retention / counsel |
+| Illinois biometrics | BIPA (LEG-06; direct access limited) | Confirm notice, consent and retention / counsel |
 | Unavailable screening | Proposed policy | Defer and escalate; no clean-record inference / operations |
 
 ### 13.2 Proposed data policy
@@ -295,11 +297,14 @@ Assumptions: proposed volumes 100/500/1,000, USD, manual labor assumptions in Se
 
 ## 15. Recommendation
 
-Evaluate Didit + Checkr first as a provisional cost-based preference over Veriff + Checkr ($235 lower estimated identity cost at 500 applicants), conditional on lawful coverage and approved budget. Runner-up Veriff + Checkr if plan-specific operational benefits justify cost. Consider Stripe + Checkr if existing-account eligibility and reduced effort outweigh price; Didit + Sterling if equivalent country-level screening and pricing are confirmed; Checkr alone for eligible US workflows if consolidated pricing is acceptable. No production selection is justified yet. The $10 combined target is not demonstrated. Leadership must approve any scope or budget change.
+Select Didit + Checkr as the preferred combination for a synthetic-only pilot, subject to leadership authorization. At 500 applicants, Didit identity pricing (one $0.33 check per applicant) costs $235 less than Veriff Essential at $0.80 per check; both would use the same separate Checkr screening assumption. Veriff is the identity backup if plan-specific review, privacy or coverage needs outweigh that price difference. Sterling is the screening alternative only after equivalent country-specific scope and a comparable quote are confirmed. Stripe + Checkr remains an option if account eligibility and reduced effort justify its cost.
+
+The recommendation is for a pilot, not a production purchase. Checkr US Basic is the common cost benchmark, not a guarantee of complete criminal or pending-case coverage. Confirm the lawful report package for each country and role. Only leadership may narrow screening to safeguarding-sensitive roles; until then retain the original requirement for all applicants covered under current policy, hold and escalate unavailable checks, and secure an appropriate budget. Section 11.3 explains the proposed $2,000 ceiling and the 100% scenario. The $10 combined target is not demonstrated. No production rollout is justified without coverage, privacy, legal and financial approval.
+
 
 ## 16. Proposed next steps
 
-First validate sources, country distribution, legal authority, vendor eligibility, contract and budget. Obtain separate authorization before any account or real-data activity. Proposed initial pilot: 20–30 synthetic scenarios, including supported/unsupported documents, failure, abandonment, disputed match, unavailable criminal screening, consent and deletion. Measure simulated workflow completion, status correctness and exception routing; require 100% correct audit and consent handling. Simulate criminal screening outcomes locally or through authorized test fixtures; do not order real criminal searches. Synthetic tests cannot measure actual fraud accuracy, criminal-source completeness or real turnaround. A later separately authorized real-world pilot should measure Section 4 targets and actual costs. Product, operations, privacy/legal and finance jointly decide go/no-go; mandatory gaps block rollout.
+Public sources have been reviewed; next validate country distribution, legal authority, vendor eligibility, contract and budget. Obtain separate authorization before any account or real-data activity. Proposed initial pilot: 20–30 synthetic scenarios, including supported/unsupported documents, failure, abandonment, disputed match, unavailable criminal screening, consent and deletion. Measure simulated workflow completion, status correctness and exception routing; require 100% correct audit and consent handling. Simulate criminal screening outcomes locally or through authorized test fixtures; do not order real criminal searches. Synthetic tests cannot measure actual fraud accuracy, criminal-source completeness or real turnaround. A later separately authorized real-world pilot should measure Section 4 targets and actual costs. Product, operations, privacy/legal and finance jointly decide go/no-go; mandatory gaps block rollout.
 
 | Owner | Proposed due | Result |
 |---|---|---|
@@ -313,79 +318,77 @@ First validate sources, country distribution, legal authority, vendor eligibilit
 
 ### 17.1 Source register
 
-Public pricing evidence checked on 2026-12-08 is summarized below. Other references are candidate sources, not independently confirmed in this revision. No accounts or live checks were used.
+All original links were opened or attempted on 2026-12-27. Each entry records the public evidence actually accessible; redirects, incomplete pages and failed access are explicitly identified. Added official alternatives are marked by their own IDs. Findings describe published claims, not independently tested performance or legal approval. The 10% and US Basic benchmark are reviewer-aligned planning assumptions. No accounts, vendor contact, live checks or applicant data were used.
 
-| Source ID | Date checked | Supported finding | Used in |
-|---|---|---|---|
-| STR-01 | 2026-12-08 | $1.50 completed document and selfie check; introductory 50 free | 10, 11 |
-| DID-01 | 2026-12-08 | $0.33 full session; $0.20 watchlist; sandbox and webhooks advertised | 10, 11, 12 |
-| SUM-01 | 2026-12-08 | Basic $1.35 / $149 minimum; Compliance $1.85 / $299 minimum | 10, 11 |
-| VER-01 | 2026-12-08 | $0.80 / $1.39 / $1.89; human review Plus and Premium; API deletion Premium; AML add-on $0.64 | 10, 11, 13 |
-| PER-01 | 2026-12-08 | Starting $250 monthly, 12-month minimum; unit cost unknown | 10, 11 |
-| CHK-01 | 2026-12-08 | US $29.99 / $59.99 / $94.99; international from $32, criminal OR adverse media | 10, 11 |
-| CHK-10 | 2026-12-08 | Country fees affect final international price | 11 |
-
-| ID | Official reference |
-|---|---|
-| STR-01 | https://stripe.com/identity |
-| STR-02 | https://docs.stripe.com/identity |
-| STR-03 | https://docs.stripe.com/identity/verification-checks?type=document |
-| STR-04 | https://docs.stripe.com/identity/verification-checks?type=selfie |
-| STR-05 | https://docs.stripe.com/identity/use-cases |
-| STR-06 | https://docs.stripe.com/identity/verify-identity-documents |
-| STR-07 | https://docs.stripe.com/identity/handle-verification-outcomes |
-| DID-01 | https://didit.me/pricing/ |
-| DID-02 | https://didit.me/supported-documents/ |
-| DID-03 | https://didit.me/solutions/full-kyc-onboarding/ |
-| DID-04 | https://docs.didit.me/core-technology/aml-screening/warnings-aml-screening |
-| DID-05 | https://docs.didit.me/core-technology/reusable-kyc/overview |
-| IDM-01 | https://www.id.me/business/identity-verification |
-| IDM-02 | https://www.id.me/platform/identity-proofing |
-| IDM-03 | https://docs.id.me/guides/learn-more/supported-legal-ids |
-| IDM-04 | https://help.id.me/hc/en-us/articles/26952364097559-Verify-with-IDMe-using-a-non-U-S-passport |
-| IDM-05 | https://docs.id.me/guides/oidc/overview |
-| IDM-06 | https://docs.id.me/guides/open-id-connect/integration |
-| IDM-07 | https://docs.id.me/apis/services-api/documents |
-| IDM-08 | https://docs.id.me/integrations/deploy-and-monitor/launching-in-production |
-| IDM-09 | https://www.id.me/legal/biometric |
-| IDM-10 | https://www.id.me/legal/privacy |
-| SUM-01 | https://sumsub.com/pricing/ |
-| SUM-02 | https://docs.sumsub.com/docs/supported-documents-and-countries |
-| SUM-03 | https://docs.sumsub.com/docs/conduct-id-verification |
-| SUM-04 | https://docs.sumsub.com/docs/user-verification-check-results |
-| SUM-05 | https://docs.sumsub.com/reference/about-sumsub-api |
-| SUM-06 | https://docs.sumsub.com/docs/user-verification-webhooks |
-| SUM-07 | https://docs.sumsub.com/docs/test-in-sandbox |
-| SUM-08 | https://docs.sumsub.com/docs/self-service |
-| SUM-09 | https://docs.sumsub.com/docs/verification-links |
-| VER-01 | https://www.veriff.com/pricing |
-| VER-02 | https://www.veriff.com/plans/self-serve |
-| VER-03 | https://www.veriff.com/supported-countries |
-| VER-04 | https://devdocs.veriff.com/docs |
-| VER-05 | https://devdocs.veriff.com/docs/decision-webhook |
-| VER-06 | https://devdocs.veriff.com/docs/how-to-create-an-integration |
-| VER-07 | https://www.veriff.com/privacy-notice |
-| VER-08 | https://www.veriff.com/data-retention/ver-vdr-2301 |
-| VER-09 | https://www.veriff.com/data-processing-addendum/ver-dpa-2304 |
-| PER-01 | https://withpersona.com/pricing |
-| PER-02 | https://docs.withpersona.com/ (documentation entry point; exact pages pending) |
-| PER-03 | https://withpersona.com/ (privacy/security and product references pending) |
-| CHK-01 | https://checkr.com/pricing |
-| CHK-02 | https://checkr.com/background-check/criminal-background-checks |
-| CHK-03 | https://checkr.com/use-cases/volunteers |
-| CHK-04 | https://checkr.com/background-check/identity-verification |
-| CHK-05 | https://docs.checkr.com/apis/openapi |
-| CHK-06 | https://docs.checkr.com/apis/webhooks |
-| CHK-07 | https://docs.checkr.com/partners/requesting-background-checks |
-| CHK-08 | https://docs-classic.checkr.com/ |
-| CHK-10 | https://help.checkr.com/s/article/International-non-US-background-check-prices-and-fees |
-| STE-01 | https://www.sterlingvolunteers.com/about/faqs/ |
-| STE-02 | https://app.sterlingvolunteers.com/en/signup/onboarding/ |
-| STE-03 | https://www.sterlingcheck.com/services/api/ |
-| STE-04 | https://www.sterlingvolunteers.com/volunteers/ |
-| STE-05 | https://www.sterlingvolunteers.com/resources/galaxy-digital-faqs/ |
-
-Additional legal references for review: [GDPR Articles 9 and 10](https://eur-lex.europa.eu/eli/reg/2016/679/) and [FTC background-check guidance](https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know). These are candidate legal references, not legal approval.
+| Source | Date checked | Supported finding or access limitation |
+|---|---|---|
+| [STR-01](https://stripe.com/identity) | 2026-12-27 | Document plus selfie $1.50 per completed check; first 50 free advertised. |
+| [STR-02](https://docs.stripe.com/identity) | 2026-12-27 | Document and selfie checks; coverage varies by issuing country. |
+| [STR-03](https://docs.stripe.com/identity/verification-checks?type=document) | 2026-12-27 | Document authenticity and supported-document constraints. |
+| [STR-04](https://docs.stripe.com/identity/verification-checks?type=selfie) | 2026-12-27 | Selfie comparison to ID portrait; this does not establish independent liveness for Saayam's use. |
+| [STR-05](https://docs.stripe.com/identity/use-cases) | 2026-12-27 | Use restrictions include employment/FCRA purposes and some jurisdictions; confirm volunteer eligibility. |
+| [STR-06](https://docs.stripe.com/identity/verify-identity-documents) | 2026-12-27 | Document verification setup and available integration routes. |
+| [STR-07](https://docs.stripe.com/identity/handle-verification-outcomes) | 2026-12-27 | Verification result events and webhook handling. |
+| [DID-01](https://didit.me/pricing/) | 2026-12-27 | Identity $0.33; watchlist $0.20; eligible work-email monthly credit; plan limits and retention vary. |
+| [DID-02](https://didit.me/supported-documents/) | 2026-12-27 | Country/document lookup; 220+ countries and territories advertised. |
+| [DID-03](https://didit.me/solutions/full-kyc-onboarding/) | 2026-12-27 | Hosted identity workflow, live selfie and signed event notifications. |
+| [DID-04](https://docs.didit.me/core-technology/aml-screening/warnings-aml-screening) | 2026-12-27 | AML possible matches and incomplete coverage require review. |
+| [DID-05](https://docs.didit.me/core-technology/reusable-kyc/overview) | 2026-12-27 | Reusable identity sharing documented with user consent. |
+| [IDM-01](https://www.id.me/business/identity-verification) | 2026-12-27 | Redirects to ID.me platform; sales contact, no public unit rate established. |
+| [IDM-02](https://www.id.me/platform/identity-proofing) | 2026-12-27 | Self-service, video and in-person proofing options. |
+| [IDM-03](https://docs.id.me/guides/learn-more/supported-legal-ids) | 2026-12-27 | Accepted identity documents listed by country. |
+| [IDM-04](https://help.id.me/hc/en-us/articles/26952364097559-Verify-with-IDMe-using-a-non-U-S-passport) | 2026-12-27 | Non-US passport process can require supporting address evidence and video. |
+| [IDM-05](https://docs.id.me/guides/oidc/overview) | 2026-12-27 | OIDC authentication and authorization flow. |
+| [IDM-06](https://docs.id.me/guides/open-id-connect/integration) | 2026-12-27 | Integration and environment configuration. |
+| [IDM-07](https://docs.id.me/apis/services-api/documents) | 2026-12-27 | Document API and callback documentation. |
+| [IDM-08](https://docs.id.me/integrations/deploy-and-monitor/launching-in-production) | 2026-12-27 | Sandbox and production launch steps. |
+| [IDM-09](https://www.id.me/legal/biometric) | 2026-12-27 | Biometric collection consent and policy; secondary use needs assessment. |
+| [IDM-10](https://www.id.me/legal/privacy) | 2026-12-27 | Privacy policies and user rights; contract restrictions need confirmation. |
+| [SUM-01](https://sumsub.com/pricing/) | 2026-12-27 | Basic $1.35/$149 monthly minimum; Compliance $1.85/$299 minimum. |
+| [SUM-02](https://docs.sumsub.com/docs/supported-documents-and-countries) | 2026-12-27 | Opened; country/document list did not render in accessible content. Coverage remains unconfirmed; see SUM-03 for workflow. |
+| [SUM-03](https://docs.sumsub.com/docs/conduct-id-verification) | 2026-12-27 | ID verification, supported document types and capture methods. |
+| [SUM-04](https://docs.sumsub.com/docs/user-verification-check-results) | 2026-12-27 | Verification outcomes and review results. |
+| [SUM-05](https://docs.sumsub.com/reference/about-sumsub-api) | 2026-12-27 | REST API and authentication. |
+| [SUM-06](https://docs.sumsub.com/docs/user-verification-webhooks) | 2026-12-27 | Verification lifecycle webhook events. |
+| [SUM-07](https://docs.sumsub.com/docs/test-in-sandbox) | 2026-12-27 | Sandbox testing and simulated outcomes. |
+| [SUM-08](https://docs.sumsub.com/docs/self-service) | 2026-12-27 | Self-service setup and trial conditions. |
+| [SUM-09](https://docs.sumsub.com/docs/verification-links) | 2026-12-27 | Hosted verification links. |
+| [VER-01](https://www.veriff.com/pricing) | 2026-12-27 | Essential $0.80/$49, Plus $1.39/$99, Premium $1.89/$209; AML +$0.64; plan-specific review and deletion. |
+| [VER-02](https://www.veriff.com/plans/self-serve) | 2026-12-27 | Redirects to current VER-01 pricing; same plan comparison. |
+| [VER-03](https://www.veriff.com/supported-countries) | 2026-12-27 | Country/document lookup; 230+ countries and territories advertised. |
+| [VER-04](https://devdocs.veriff.com/docs) | 2026-12-27 | API and integration documentation. |
+| [VER-05](https://devdocs.veriff.com/docs/decision-webhook) | 2026-12-27 | Decision webhook payloads. |
+| [VER-06](https://devdocs.veriff.com/docs/how-to-create-an-integration) | 2026-12-27 | Test and live integration setup. |
+| [VER-07](https://www.veriff.com/privacy-notice) | 2026-12-27 | Privacy notice discusses processor/controller roles. |
+| [VER-08](https://www.veriff.com/data-retention/ver-vdr-2301) | 2026-12-27 | Enterprise retention terms differ from self-serve plans; verify selected contract. |
+| [VER-09](https://www.veriff.com/data-processing-addendum/ver-dpa-2304) | 2026-12-27 | Data processing terms, transfers and retention obligations. |
+| [PER-01](https://withpersona.com/pricing) | 2026-12-27 | Essential starts $250/month with 12-month commitment; unit price not established. |
+| [PER-02](https://docs.withpersona.com/) | 2026-12-27 | Redirects to getting-started docs; integration index, see PER-04 and PER-06. |
+| [PER-03](https://withpersona.com/) | 2026-12-27 | Product homepage opened; see PER-05 for actual privacy policy. |
+| [PER-04](https://docs.withpersona.com/inquiries) | 2026-12-27 | Inquiry workflows: hosted, embedded and mobile options; integration testing references. |
+| [PER-05](https://withpersona.com/legal/privacy-policy) | 2026-12-27 | Processor privacy policy describes identity data and biometric consent. |
+| [PER-06](https://docs.withpersona.com/webhooks) | 2026-12-27 | Webhook events and dashboard configuration. |
+| [CHK-01](https://checkr.com/pricing) | 2026-12-27 | US Basic $29.99, Essential $59.99, Complete $94.99; international from $32, criminal or adverse media. |
+| [CHK-02](https://checkr.com/background-check/criminal-background-checks) | 2026-12-27 | National and county searches differ; state/federal checks may be separate. |
+| [CHK-03](https://checkr.com/use-cases/volunteers) | 2026-12-27 | Volunteer/nonprofit screening offering. |
+| [CHK-04](https://checkr.com/background-check/identity-verification) | 2026-12-27 | Identity document verification and biometric checks. |
+| [CHK-05](https://docs.checkr.com/apis/openapi) | 2026-12-27 | API reference and integration environments. |
+| [CHK-06](https://docs.checkr.com/apis/webhooks) | 2026-12-27 | Webhooks, signatures and delivery/retry behavior. |
+| [CHK-07](https://docs.checkr.com/partners/requesting-background-checks) | 2026-12-27 | Hosted invitation and consent flow. |
+| [CHK-08](https://docs-classic.checkr.com/) | 2026-12-27 | Redirects to workforce API overview. |
+| [CHK-10](https://help.checkr.com/s/article/International-non-US-background-check-prices-and-fees) | 2026-12-27 | Help-center page did not load substantive content; use CHK-11 instead. |
+| [CHK-11](https://checkr.com/pricing/international) | 2026-12-27 | Country-specific international criminal/adverse-media type, charges and expected turnaround. |
+| [STE-01](https://www.sterlingvolunteers.com/about/faqs/) | 2026-12-27 | Volunteer screening FAQ; variable package rates, not a comparable quote. |
+| [STE-02](https://app.sterlingvolunteers.com/en/signup/onboarding/) | 2026-12-27 | Signup page opens; no account created, product behavior not verified. |
+| [STE-03](https://www.sterlingcheck.com/services/api/) | 2026-12-27 | Redirects to First Advantage REST screening API; sandbox advertised, volunteer API eligibility unconfirmed. |
+| [STE-04](https://www.sterlingvolunteers.com/volunteers/) | 2026-12-27 | Volunteer portal and report sharing described. |
+| [STE-05](https://www.sterlingvolunteers.com/resources/galaxy-digital-faqs/) | 2026-12-27 | Galaxy Digital partner FAQ; integration context and variable package pricing. |
+| [LEG-01](https://eur-lex.europa.eu/eli/reg/2016/679/) | 2026-12-27 | Access challenge; official alternative LEG-05 opened. |
+| [LEG-02](https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know) | 2026-12-27 | FTC guidance for employment background checks; counsel must determine volunteer applicability. |
+| [LEG-03](https://www.legislation.gov.uk/ukpga/2018/12/contents) | 2026-12-27 | UK DPA 2018 includes criminal-data and special-category processing conditions. |
+| [LEG-04](https://www.ilga.gov/legislation/ilcs/ilcs3.asp?ActID=3004) | 2026-12-27 | Original link inaccessible; updated statutory reference LEG-06 located. |
+| [LEG-05](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) | 2026-12-27 | Official GDPR text: Articles 9 and 10 restrict biometric and criminal-record processing. |
+| [LEG-06](https://www.ilga.gov/documents/legislation/ilcs/documents/074000140K15.htm) | 2026-12-27 | Official BIPA §15 search extract supports notice, release and retention rules; direct page inaccessible. Counsel to recheck text. |
 
 ### 17.2 Glossary
 
@@ -402,6 +405,3 @@ Additional legal references for review: [GDPR Articles 9 and 10](https://eur-lex
 - What are contractual retention, residency, subprocessors, transfer and secondary-use terms?
 - What are actual per-applicant costs including retries and court fees?
 - Who approves the pilot and revised issue deadline?
-
-
-Additional candidate legal sources (access dates pending): LEG-01 https://eur-lex.europa.eu/eli/reg/2016/679/ ; LEG-02 https://www.ftc.gov/business-guidance/resources/background-checks-what-employers-need-know ; LEG-03 https://www.legislation.gov.uk/ukpga/2018/12/contents ; LEG-04 https://www.ilga.gov/legislation/ilcs/ilcs3.asp?ActID=3004 .
