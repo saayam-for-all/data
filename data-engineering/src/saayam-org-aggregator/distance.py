@@ -430,8 +430,28 @@ class CityTableGeocoder(Geocoder):
             if city.centre is None or abs(city.centre.lat - point.lat) > latitude_span:
                 continue
             miles = haversine_miles(point, city.centre)
-            if miles <= MAX_CITY_DISTANCE_MILES and miles < best_miles:
+            if miles > MAX_CITY_DISTANCE_MILES:
+                continue
+
+            # Break equal-distance ties deterministically.
+            label = city.label()
+            candidate_key = (
+                miles,
+                label["display"].casefold(),
+                label["display"],
+            )
+
+            if best is None:
                 best, best_miles = city, miles
+            else:
+                best_label = best.label()
+                best_key = (
+                    best_miles,
+                    best_label["display"].casefold(),
+                    best_label["display"],
+                )
+                if candidate_key < best_key:
+                    best, best_miles = city, miles
         return best.label() if best else None
 
     def profile_city(self, city: str,

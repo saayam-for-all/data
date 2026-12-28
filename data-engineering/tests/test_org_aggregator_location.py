@@ -203,3 +203,222 @@ def test_no_candidates_does_not_return_search_default(aggregator):
     helpers.get_beneficiary_location_candidates.return_value = []
     assert invoke(handler)["beneficiary_location"] is None
     helpers.load_city_coordinates.assert_not_called()
+
+# Additional regression coverage for issue #765.
+
+def test_equal_distance_city_selection_is_deterministic(aggregator):
+    handler, helpers, candidate = aggregator
+
+    rows = [
+        dict(city_name="Zulu", state_code="US-CA",
+             lattitude=37.34, longitude=-121.89),
+        dict(city_name="Alpha", state_code="US-CA",
+             lattitude=37.34, longitude=-121.89),
+    ]
+
+    helpers.load_city_coordinates.return_value = rows
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates="37.34, -121.89")
+    ]
+
+    first = invoke(handler)["beneficiary_location"]
+
+    handler._GEOCODER = None
+    handler._CITIES = None
+    helpers.load_city_coordinates.return_value = list(reversed(rows))
+
+    second = invoke(handler)["beneficiary_location"]
+
+    assert first == second == {
+        "city": "Alpha",
+        "state": "CA",
+        "display": "Alpha, CA",
+    }
+
+
+def test_closer_city_wins_over_alphabetical_order(aggregator):
+    handler, helpers, candidate = aggregator
+
+    helpers.load_city_coordinates.return_value = [
+        dict(city_name="Alpha", state_code="US-CA",
+             lattitude=37.45, longitude=-121.89),
+        dict(city_name="Zulu", state_code="US-CA",
+             lattitude=37.34, longitude=-121.89),
+    ]
+
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates="37.34, -121.89")
+    ]
+
+    assert invoke(handler)["beneficiary_location"]["city"] == "Zulu"
+
+
+def test_empty_cities_table_preserves_organizations(aggregator):
+    handler, helpers, candidate = aggregator
+
+    helpers.load_city_coordinates.return_value = []
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates="37.34, -121.89")
+    ]
+
+    original = invoke(handler, IDS)
+    result = invoke(handler)
+
+    assert result["beneficiary_location"] is None
+    assert result["organizations"] == original
+
+
+def test_invalid_city_coordinates_are_ignored(aggregator):
+    handler, helpers, candidate = aggregator
+
+    helpers.load_city_coordinates.return_value = [
+        dict(city_name="Invalid", state_code="US-CA",
+             lattitude=999, longitude=-121.89),
+        dict(city_name="San Jose", state_code="US-CA",
+             lattitude=37.34, longitude=-121.89),
+    ]
+
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates="37.34, -121.89")
+    ]
+
+    assert invoke(handler)["beneficiary_location"] == SAN_JOSE
+
+
+def test_profile_address_geocoding_preserves_privacy(aggregator):
+    handler, helpers, candidate = aggregator
+
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates=None),
+        candidate(CURRENT, coordinates=None),
+        candidate(
+            PROFILE,
+            address="123 Private Street, San Jose, CA",
+            city="San Jose",
+            state="CA",
+        ),
+    ]
+
+    result = invoke(handler)
+
+    assert result["beneficiary_location"] == SAN_JOSE
+    assert "123 Private Street" not in json.dumps(result)
+
+
+def test_opt_in_preserves_complete_legacy_response(aggregator):
+    handler, helpers, candidate = aggregator
+
+    helpers.get_beneficiary_location_candidates.return_value = [
+        candidate(REQUEST, coordinates="37.34, -121.89")
+    ]
+
+    for sort_by in (None, "distance"):
+        legacy = invoke(handler, {
+            **IDS,
+            "sort_by": sort_by,
+        })
+
+        enriched = invoke(handler, {
+            **OPT_IN,
+            "sort_by": sort_by,
+        })
+
+        assert enriched["organizations"] == legacy
+        assert enriched["beneficiary_location"] == SAN_JOSE
+
+        for organization in enriched["organizations"]:
+            assert {
+                "distance",
+                "distance_unit",
+                "distance_method",
+                "distance_status",
+            }.issubset(organization)
+
+def test_lambda_request_response_evidence(aggregator):
+    """Capture reproducible local request/response evidence for #765."""
+    handler, helpers, candidate = aggregator
+
+    scenarios = [
+        (
+            "Request location priority",
+            OPT_IN,
+            [
+                candidate(REQUEST, coordinates="37.34, -121.89"),
+                candidate(CURRENT, coordinates="41.88, -87.63"),
+                candidate(PROFILE, city="Chicago", state="IL"),
+            ],
+            SAN_JOSE,
+        ),
+        (
+            "Current location fallback",
+            OPT_IN,
+            [
+                candidate(REQUEST, coordinates=None),
+                candidate(CURRENT, coordinates="37.34, -121.89"),
+            ],
+            SAN_JOSE,
+        ),
+        (
+            "Profile address fallback",
+            OPT_IN,
+            [
+                candidate(REQUEST, coordinates=None),
+                candidate(CURRENT, coordinates=None),
+                candidate(
+                    PROFILE,
+                    address="123 Private Street, San Jose, CA",
+                    city="San Jose",
+                    state="CA",
+                ),
+            ],
+            SAN_JOSE,
+        ),
+        (
+            "Unknown beneficiary location",
+            OPT_IN,
+            [],
+            None,
+        ),
+        (
+            "Legacy response compatibility",
+            IDS,
+            [
+                candidate(REQUEST, coordinates="37.34, -121.89"),
+            ],
+            None,
+        ),
+    ]
+
+    evidence = []
+
+    for name, event, candidates, expected in scenarios:
+        helpers.get_beneficiary_location_candidates.return_value = candidates
+
+        response = handler.lambda_handler(event, None)
+
+        assert response["statusCode"] == 200
+        body = json.loads(response["body"])
+
+        if event.get("include_beneficiary_location") is True:
+            assert body["beneficiary_location"] == expected
+            assert isinstance(body["organizations"], list)
+            assert "123 Private Street" not in response["body"]
+        else:
+            assert isinstance(body, list)
+
+        evidence.append({
+            "scenario": name,
+            "request": event,
+            "response": {
+                **response,
+                "body": body,
+            },
+        })
+
+    assert evidence[0]["response"]["body"]["organizations"] == (
+        evidence[-1]["response"]["body"]
+    )
+
+    print("\n=== ISSUE #765 REQUEST/RESPONSE EVIDENCE ===")
+    print(json.dumps(evidence, indent=2))
+    print("=== END EVIDENCE ===")
