@@ -1,0 +1,7 @@
+{
+  "multiple": {"org_id": "ORG-001"},
+  "single": {"org_id": "ORG-002"},
+  "unknown": {"org_id": "ORG-UNKNOWN"},
+  "blank": {"org_id": "   "},
+  "missing": {}
+}
