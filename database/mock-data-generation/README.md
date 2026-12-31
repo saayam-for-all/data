@@ -107,3 +107,22 @@ The script will:
 4. Maintain table relationships
 5. Creates CSV files`
 
+
+---
+
+## user_org_map.py
+
+Generates mock user-organization mappings for Issue #772.
+
+- Uses existing users and organizations from data-analytics/sql.
+- Assigns 1-5 representatives per mapped organization.
+- Leaves 3 organizations without representatives for negative testing.
+- Supports users representing multiple organizations.
+- Validates foreign keys, unique mappings, roles and UTC timestamps.
+- Uses a fixed random seed for reproducible results.
+
+Output: user_org_map.csv
+
+Run from the repository root:
+
+    python database/mock-data-generation/user_org_map.py
